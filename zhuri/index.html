@@ -281,8 +281,10 @@ header #title{white-space:nowrap}
 #stockHits .row small,#results .row small{white-space:nowrap;font-weight:400}
 
 .netBox{flex-wrap:wrap;gap:8px 12px}.netBox span{flex:1 1 145px}
-.netBox button.supplement{background:var(--blue);color:white}
-.form .coverage{line-height:1.6}.pair{color:var(--sub);font-size:13px}.pair summary{color:var(--blue);font-weight:600;cursor:pointer}.pair input{width:100%;margin:6px 0}
+.form .coverage{line-height:1.6}
+#page:not([hidden])~footer{display:block;padding:0 0 calc(78px + env(safe-area-inset-bottom));margin-top:0}
+footer a{color:var(--blue);text-decoration:none}
+@media(min-width:920px){#page:not([hidden])~footer{padding:24px 0 0}}
 </style>
 <script type="text/plain" id="notices">逐日 3.5  ·  Data and third-party software notices
 
@@ -291,9 +293,6 @@ https://vip.stock.finance.sina.com.cn/mkt/#hs_a
 https://www.szse.cn/market/product/stock/list/index.html
 https://www.cninfo.com.cn/new/data/szse_stock.json
 Daily and recent quotes on demand from Tencent Finance and Sina Finance.
-On-demand Tongdaxin history (0x0fb4). Reference for the local playback approach:
-https://li-reserved.github.io/stock-trend-chart/replay/
-Protocol background: https://github.com/electkismet/eltdx
 No minute quote files are distributed with the application.
 
 Historical minute data derived from neigezhu / China A-Share Equities 1-Minute OHLCV
@@ -529,17 +528,7 @@ FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
 AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.</script><style>
-#downloads {color:var(--blue)}
-.shell:has(main:not([hidden])) #downloads {display:none}
-#page:not([hidden])~footer{display:block;padding:0 0 calc(78px + env(safe-area-inset-bottom));margin-top:0}
-footer a,.release-link{color:var(--blue);text-decoration:none}
-.release-link{display:flex;align-items:center;justify-content:space-between;gap:8px;font-weight:600;border-radius:12px;background:#edf2ff;padding:13px 15px;margin-top:16px}
-.release-link span{font-weight:500;font-size:13px}
-.release-note{font-size:13px;line-height:1.65;color:var(--sub);margin:8px 0 12px}
-@media(min-width:920px){#page:not([hidden])~footer{padding:24px 0 0}}
-</style>
-</head>
+SOFTWARE.</script></head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" style="position:absolute;width:0;height:0">
 <symbol id="history" viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2 7M3 5v6h6M12 7v5l3 2"/></symbol>
@@ -558,7 +547,6 @@ footer a,.release-link{color:var(--blue);text-decoration:none}
 <button class="brand" data-do="home" aria-label="回到首页"><svg viewBox="0 0 32 32"><rect width="32" height="32" rx="9" fill="#315ff5"/><path stroke="#fff" stroke-width="1.6" d="M9 13v13m7-17v14m7-18v14"/><path stroke="white" stroke-width="4.6" d="M9 16v7m7-11v7m7-11v8"/></svg>逐日</button>
 <div class="sep"></div><b id="title">K线训练</b>
 <div class="grow"></div>
-<button id="downloads" aria-label="下载逐日" title="下载逐日"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg><span>下载</span></button>
 <button data-do="history" aria-label="训练历史"><svg><use href="#history"/></svg><span>历史</span></button>
 <button data-do="prefs" aria-label="训练设置"><svg><use href="#tune"/></svg><span>设置</span></button>
 </header>
@@ -6571,7 +6559,7 @@ function searchMarkets(text){
 function searchRows(text,action){
  const matches=searchMarkets(text);
  return matches.slice(0,30).map(k=>{
-   const a=MARKET[k],hint=a.kind!=='股票'?a.kind:a.board+' · '+(a.archiveStart?'历史 1 分':canBridge()?'可补查':'查近期');
+   const a=MARKET[k],hint=a.kind!=='股票'?a.kind:a.board+' · '+(a.archiveStart?'历史 1 分':'查近期');
    return `<button type="button" class="row" data-do="${action}" data-v="${k}"><span>${a.name}<small>${a.id.toUpperCase()}</small></span><small>${hint}</small></button>`;
  }).join('')+(matches.length>30?'<p>共 '+matches.length+' 项，继续输入可缩小范围</p>':matches.length?'':'<p>未找到匹配的标的</p>');
 }
@@ -6629,7 +6617,7 @@ function minutePicker(){
    const current=new Date().getFullYear(),a=draft.mode===9?MARKET[draft.pick]:null;
    const first=a?(a.archiveStart?Math.floor(a.archiveStart/10000):current):2010;
    const years=Array.from({length:Math.max(1,current-first+1)},(_,i)=>current-i);
-   return `<div class="minuteInfo"><label class="yearLine">开盘年份<select data-key="year"><option value="0">全部年份</option>${years.map(y=>`<option value="${y}" ${draft.year===y?'selected':''}>${y} 年</option>`).join('')}</select></label><small>开局时联网校验。${bridgeTip()}</small></div>`;
+   return `<div class="minuteInfo"><label class="yearLine">开盘年份<select data-key="year"><option value="0">全部年份</option>${years.map(y=>`<option value="${y}" ${draft.year===y?'selected':''}>${y} 年</option>`).join('')}</select></label><small>开局时联网校验。仅匹配分钟行情完整的交易日。</small></div>`;
  }
  const matches=candidates({...draft,year:0,at:0},[draft.pick]);
  const counts=new Map();
@@ -6649,7 +6637,7 @@ function setup(mode=0,keep=false,live=false){
  if(!keep){
    const old=db.cfg;
    draft={...defaults,...old,mode,pick:assets.includes(old.pick)?old.pick:assets.find(k=>MARKET[k].id==='sh600036'),at:0,short:false,full:false,board:'全部',era:'全部',intra:live&&mode!==7,days:live?db.liveDays||5:db.dailyDays||Math.max(10,old.intra?60:old.days||60),t0:live&&!!db.liveT0};
-   draft.year=0;draft.gapOnly=false;
+   draft.year=0;
    draft.one=draft.intra&&(mode===0||mode===9)&&db.liveOne!==false;
    if(draft.intra){draft.overnight=false;draft.jump=false;if(mode===9&&MARKET[draft.pick].kind==='期货')draft.pick=assets.find(k=>MARKET[k].id==='sh600036')}
  }
@@ -6669,8 +6657,7 @@ function setup(mode=0,keep=false,live=false){
  ${draft.intra&&m===0?'<button type="button" class="text" data-do="onlinePick">联网查询指定股票的历史分钟线 ›</button>':''}
  ${draft.intra?toggle('t0','T+0 练习 · 当日买入可当日卖出')+'<p>关闭时，股票和 ETF 按 T+1 模拟，盘中仅能卖出隔夜仓位。只匹配有完整分时的交易日。</p>':''}
  ${m===9?`<label for="stockSearch">搜索标的</label><input type="search" id="stockSearch" placeholder="股票名称、代码或拼音首字母" autocomplete="off"><div id="stockHits" hidden></div><select data-key="pick" aria-label="当前标的与常用标的">${picks.map(k=>`<option value="${k}" ${k===draft.pick?'selected':''}>${MARKET[k].name} · ${MARKET[k].id.toUpperCase()}</option>`).join('')}</select>
- <small class="coverage">${coverage}。${a.kind==='股票'?bridgeTip():''}</small>
- ${a.kind==='股票'?pairing():''}
+ <small class="coverage">${coverage}。${a.kind==='股票'?'可用开盘日以在线校验结果为准。':''}</small>
  ${onlinePanel(draft.pick)}
  ${onePanel}
  <label>${draft.intra?'首个开盘日':'开局日期'}<select data-key="at"><option value="0">随机交易日</option>${startDates(a,draft).reverse().map(b=>`<option value="${b[0]}" ${draft.at===b[0]?'selected':''}>${dateStr(b[0])}</option>`).join('')}</select></label>`:''}
@@ -6730,7 +6717,7 @@ document.addEventListener('change',e=>{
 });
 function changeStock(k){
  if(draft.intra&&MARKET[k].kind==='股票'&&MARKET[draft.pick]?.kind!=='股票')draft.one=true;
- draft.pick=k;draft.gapOnly=false;draft.at=0;draft.year=0;draft.full=false;draft.short=false;
+ draft.pick=k;draft.at=0;draft.year=0;draft.full=false;draft.short=false;
  if(MARKET[k].kind==='期货'){draft.intra=false;draft.t0=false;draft.days=Math.max(10,draft.days)}
 }
 function execution(live){
@@ -6768,7 +6755,7 @@ function dashboard(){
    $('page').innerHTML=`<section class="hero"><h2>Lv.${level} · ${['初学者','观察者','练习者','研究者','实战派'][Math.min(4,level-1)]}</h2><p>再完成 ${5-n%5} 局升级 · 统计最近 100 局</p>${stats}</section><h3>专项表现</h3><section class="panel">${modes.map(([title],k)=>{
      const a=list.filter(x=>(x.r.cfg.mode||0)===k);
      return `<button class="row" data-do="mode" data-v="${k}"><b>${title}</b><small class="grow">${a.length} 局</small>${a.length?'胜率 '+percent(a.filter(x=>x.t.roi>0).length/a.length):'去练习'}${icon('right')}</button>`
-   }).join('')}</section><h3>联网行情</h3><div class="panel"><b>${assets.length} 个标的 · 按需查询</b><p>目录更新于 ${directoryDate}，含沪深北 ${stockCount} 只 A 股，其中 ${archiveCount} 只匹配到历史分钟文件。早期归档截至 2026-08-06。${bridgeTip()}<br>本次已核验 ${minuteTotal().toLocaleString('en-US')} 个股票交易日。其中 ${archiveStocks().length} 只提供超过 5 日的历史样本。仅供训练，已结束的记录保留最近 100 局。</p><button class="text" data-do="rules">规则与统计口径</button></div>`;return
+   }).join('')}</section><h3>联网行情</h3><div class="panel"><b>${assets.length} 个标的 · 按需查询</b><p>目录更新于 ${directoryDate}，含沪深北 ${stockCount} 只 A 股，其中 ${archiveCount} 只匹配到历史分钟文件。历史归档截至 2026-08-06，另有近期分时。两者之间可能缺少部分交易日。<br>本次已核验 ${minuteTotal().toLocaleString('en-US')} 个股票交易日。其中 ${archiveStocks().length} 只提供超过 5 日的历史样本。仅供训练，已结束的记录保留最近 100 局。</p><button class="text" data-do="rules">规则与统计口径</button></div>`;return
  }
  if(sort==='收益')list.sort((a,b)=>b.t.roi-a.t.roi);
  if(sort==='回撤')list.sort((a,b)=>a.t.draw-b.t.draw);
@@ -7097,126 +7084,43 @@ async function archive(k,signal,progress){
  if(signal.aborted||!Object.keys(days).length)throw Error('没有完整分钟行情');
  TICKS[k]={...days,...TICKS[k]};minuteCounts[k]=Object.keys(TICKS[k]).length;archives.add(k);
 }
-// Date-specific minute history. Query only missing days with known daily bars.
-const bridgeStart=20260806;
-let retryPair=null;
-const directFeed=()=>globalThis.webkit?.messageHandlers?.tdxQuotes;
-const macFeed=()=>globalThis.location?.origin==='http://127.0.0.1:8735';
-const canBridge=()=>!!(directFeed()||macFeed()||globalThis.macPair);
-const bridgeTip=()=>canBridge()?'通达信可补查 2026-08-06 起的收盘日。':globalThis.macQuotes?'连接 Mac 后可补查 2026-08-06 起的历史分时。':'网页版可查早期归档和近期分时。补查 2026-08-06 起的缺失交易日，请从首页右上角下载 Mac 版或 iPhone 脚本版。';
-function pairing(){
- if(!globalThis.macQuotes)return '';
- return `<details class="pair"><summary>${globalThis.macPair?'已设置 Mac 连接 · 更改':'连接 Mac 补查历史分时'}</summary><p>在同一可信 Wi-Fi 下启动「手机行情.command」。输入 Mac 窗口中的临时连接码，保持窗口开启。</p><input id="pairCode" type="text" autocomplete="off" autocapitalize="off" placeholder="地址/临时码"><button type="button" class="text" data-do="pair">使用连接码</button> ${globalThis.macPair?'<button class="text" data-do="unpair">断开</button>':''}</details>`;
-}
-function setPair(remove){
- const value=remove?'':$('pairCode').value.trim().toLowerCase();
- if(!remove&&!/^(?:10\.\d{1,3}|192\.168|172\.(?:1[6-9]|2\d|3[01]))\.\d{1,3}\.\d{1,3}\/[a-f0-9]{12}$/.test(value)){
-   toast('请完整输入 Mac 显示的地址和临时码');return;
- }
- globalThis.macPair=value;
- if(retryPair&&!remove){const retry=retryPair;retryPair=null;retry();return}
- setup(null,true);toast(remove?'已断开':'已设置，可点「补查分时」');
-}
-async function minuteBatch(code,dates,signal){
- const request={code,dates};
- if(directFeed())return directFeed().postMessage(request);
- if(macFeed()){
-   const response=await fetch('/minutes',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(request),signal,credentials:'omit',cache:'no-store'});
-   if(!response.ok)throw Error('通达信查询失败');
-   return response.json();
- }
- if(globalThis.macPair)return globalThis.macQuotes({...request,pair:globalThis.macPair});
- throw Error('未连接');
-}
-function packHistory(bar,rows){
- if(!bar||!Array.isArray(rows)||rows.length!==240)return;
- const points=[[930,bar[1],0]];
- let volume=0;
- for(let i=1;i<=240;i++){
-   const row=rows[i-1];
-   if(!Array.isArray(row)||row.length!==2||!row.every(Number.isSafeInteger)||row[1]<0)return;
-   const t=570+i+(i>120?90:0);
-   volume+=row[1];
-   points.push([Math.floor(t/60)*100+t%60,row[0],volume]);
- }
- if(!volume||Math.abs(volume-bar[5])>Math.max(5,bar[5]*.02))return;
- return packPoints(bar,points);
-}
-function supplementBars(a){
- const now=new Date(Date.now()+8*3600000),today=parseDate(now.toISOString());
- return a.bars.filter(b=>b[0]>=bridgeStart&&(b[0]<today||b[0]===today&&now.getUTCHours()>=15));
-}
-async function supplement(k,progress,signal,only){
- const a=MARKET[k];
- if(!canBridge()||a.kind!=='股票'||a.adjusted)return;
- const bars=supplementBars(a).filter(b=>!TICKS[k]?.[b[0]]&&(!only||only.has(b[0]))).reverse();
- for(let i=0;i<bars.length;i+=20){
-   if(signal.aborted)return;
-   const group=bars.slice(i,i+20);
-   progress('补查分时 · '+i+' / '+bars.length+' 日');
-   const result=await minuteBatch(a.id,group.map(b=>b[0]),signal);
-   if(signal.aborted)return;
-   if(result?.code!==a.id||!result.days)throw Error('行情不匹配');
-   for(const b of group){
-     const entry=packHistory(b,result.days[b[0]]);
-     if(entry)(TICKS[k]??={})[b[0]]=entry;
-   }
-   minuteCounts[k]=Object.keys(TICKS[k]||{}).length;
- }
-}
-function bridgeSummary(k){
- const bars=supplementBars(MARKET[k]);
- if(!bars.length)return '暂无该区间的已收盘日线。';
- const good=bars.filter(b=>TICKS[k]?.[b[0]]).length;
- const short=d=>dateStr(d).slice(Math.floor(bars.at(-1)[0]/10000)===2026?5:0);
- return short(bars[0][0])+' 至 '+short(bars.at(-1)[0])+' · 已核验 '+good+' / '+bars.length+' 日'+(good===bars.length?'':'，缺失日已排除');
-}
-
 function onlinePanel(k){
  const a=MARKET[k];
  const label=queries.get(k)?.minutes?'取消查询':a.archiveStart?'联网查历史':a.kind==='期货'?'查询日线':'查近期分时';
  const message=reports.get(k)||'按需读取行情，仅本次打开期间使用。';
- const extra=a.kind==='股票'&&canBridge()&&!queries.get(k)?.minutes?`<button type="button" class="supplement" data-do="supplement" data-v="${k}">补查分时</button>`:'';
-
- return `<div class="netBox" id="onlinePanel">${extra}<button type="button" data-do="queryMinutes" data-v="${k}">${label}</button><span role="status">${message}</span></div>`;
+ return `<div class="netBox" id="onlinePanel"><button type="button" data-do="queryMinutes" data-v="${k}">${label}</button><span role="status">${message}</span></div>`;
 }
 function reportMinutes(k,text){
  reports.set(k,text);
  if(draft?.mode===9&&draft.pick===k&&$('onlinePanel'))$('onlinePanel').outerHTML=onlinePanel(k);
 }
-async function fillMarket(k,minutes,progress=()=>{},controller=new AbortController(),scope="all",only){
+async function fillMarket(k,minutes,progress=()=>{},controller=new AbortController()){
  const a=MARKET[k],timer=setTimeout(()=>controller.abort(),120000);
  try{
    progress('正在获取日线…');await daily(k);
    if(!minutes||a.kind==='期货'||controller.signal.aborted)return;
    progress('正在获取分时行情…');await loadRecent(k);
    if(controller.signal.aborted)return;
-   if(scope!=='archive'&&canBridge()&&a.kind==='股票'){
-     try{await supplement(k,progress,controller.signal,only)}
-     catch(e){if(scope==='gap')throw e}
-   }
-   if(controller.signal.aborted||scope==='gap')return;
    if(a.archiveStart&&!archives.has(k)){
      progress('正在查询历史分钟线…');
      await archive(k,controller.signal,progress);
    }
  }finally{clearTimeout(timer)}
 }
-async function queryMinutes(k,minutes=true,scope="all"){
+async function queryMinutes(k,minutes=true){
  if(queries.has(k)){
    const previous=queries.get(k);
    if(previous.minutes||!minutes){previous.abort();return}
    previous.abort();
  }
  const c=new AbortController(),view=draft;c.minutes=minutes;
- if(minutes&&view?.mode===9)view.gapOnly=scope==='gap';
  queries.set(k,c);
  let result='';
  try{
-   await fillMarket(k,minutes,t=>reportMinutes(k,t),c,scope);
+   await fillMarket(k,minutes,t=>reportMinutes(k,t),c);
    const a=MARKET[k],dates=Object.keys(TICKS[k]||{}).sort();
-   result=scope==='gap'?bridgeSummary(k):minutes&&a.kind!=='期货'?(dates.length?'已核验 '+dates.length+' 个交易日 · 按年份筛选开盘日。':'未找到完整的 1 分钟行情，可换股或重试。'):'已获取 '+a.bars.length+' 根日线。';
- }catch(e){result=scope==='gap'?'补查连接失败，请检查网络或 Mac 连接码后重试。':MARKET[k].bars.length?'历史分钟源暂不可用，可选已获取的行情或重试。':'日线获取失败，请检查网络后重试。'}
+   result=minutes&&a.kind!=='期货'?(dates.length?'已核验 '+dates.length+' 个交易日 · 按年份筛选开盘日。':'未找到完整的 1 分钟行情，可换股或重试。'):'已获取 '+a.bars.length+' 根日线。';
+ }catch(e){result=MARKET[k].bars.length?'历史分钟源暂不可用，可选已获取的行情或重试。':'日线获取失败，请检查网络后重试。'}
  finally{
    if(queries.get(k)!==c)return;
    queries.delete(k);reportMinutes(k,c.signal.aborted?'查询已停止。':result);
@@ -7241,7 +7145,6 @@ function matchingAssets(cfg){
    if(cfg.skipST&&/ST/i.test(a.name))return false;
    if(cfg.era==='十年前'&&a.firstDate>=20161217)return false;
    if(!cfg.one)return true;
-   if(canBridge()&&(!cfg.year||cfg.year>=2026)&&cfg.days<=100)return true;
    if(cfg.days<=5&&(!cfg.year||cfg.year===new Date().getFullYear()))return true;
    return a.archiveStart&&(!cfg.year||a.archiveStart<=cfg.year*10000+1231&&a.archiveEnd>=cfg.year*10000+101);
  });
@@ -7276,14 +7179,8 @@ async function onlineStart(){
        if(form.mode>0&&form.mode<6&&!candidates({...form,intra:false,full:false,one:false},[k]).length)continue;
        if(MARKET[k].kind!=='期货'){
          await loadRecent(k);
-         const useGap=canBridge()&&MARKET[k].kind==='股票'&&(form.intra||form.full)&&(!form.year||form.year>=2026)&&!form.at;
-         if(useGap){
-           try{await fillMarket(k,true,t=>{launch.textContent=t},new AbortController(),'gap')}
-           catch{sourceFailed=true}
-         }
-         const needsArchive=form.one&&!form.at&&(!useGap||!form.year)&&!(form.mode===9&&form.gapOnly);
-         if(MARKET[k].archiveStart&&(needsArchive||(form.intra||form.full)&&!candidates(form,[k]).length)){
-           try{await fillMarket(k,true,t=>{launch.textContent=t},new AbortController(),'archive')}
+         if(MARKET[k].archiveStart&&(form.one&&!form.at||(form.intra||form.full)&&!candidates(form,[k]).length)){
+           try{await fillMarket(k,true,t=>{launch.textContent=t})}
            catch{sourceFailed=true}
          }
        }
@@ -7300,7 +7197,6 @@ async function onlineStart(){
 }
 async function loadRecord(r,done){
  if(!r)return;
- retryPair=null;
  const k=r.stock,a=MARKET[k];
  modal('正在恢复训练','<p id="restoreState">正在联网获取对应日期的行情…</p>');
  const label=$('restoreState');
@@ -7319,10 +7215,8 @@ async function loadRecord(r,done){
      const required=r.cfg.intra||r.cfg.full?Array.from({length:r.done?r.day:r.cfg.days},(_,i)=>i+1):
        [...r.trades.filter(t=>t.at&&t.at!=='15:00'&&t.at!=='09:30').map(t=>t.day),...(r.slot!=null?[r.day]:[])];
      const missing=()=>required.some(i=>!Sim.hasDay(r,i));
-     const needed=new Set(required.map(i=>a.bars[r.from+i]?.[0]));
-     if(missing()&&canBridge())await fillMarket(k,true,t=>label.textContent=t,new AbortController(),'gap',needed).catch(()=>{});
-     if(missing()&&Array.from(needed).some(d=>d<=20260806))await fillMarket(k,true,t=>label.textContent=t,new AbortController(),'archive');
-     if(missing()&&!canBridge()&&Array.from(needed).some(d=>d>20260806))throw Error(bridgeTip());
+     if(missing()&&required.some(i=>!Sim.hasDay(r,i)&&a.bars[r.from+i]?.[0]<=20260806))
+       await fillMarket(k,true,t=>label.textContent=t);
      if(missing())throw Error('该训练的分时数据暂不完整。');
    }
    if(!label.isConnected||$('overlay').hidden)return;
@@ -7330,10 +7224,6 @@ async function loadRecord(r,done){
    if(r.done&&!r.summary){r.summary=Sim.stats(r);save()}
    closeSheet();done();
  }catch(e){
-   if(label.isConnected&&!$('overlay').hidden&&globalThis.macQuotes&&MARKET[k].kind==='股票'){
-     retryPair=()=>loadRecord(r,done);
-     label.insertAdjacentHTML('afterend',pairing());
-   }
    if(label.isConnected&&!$('overlay').hidden)label.textContent=(e.message.includes('。')?e.message:'行情源暂不可用。')+' 交易记录已保留，可稍后重试。';
  }
 }
@@ -7354,9 +7244,11 @@ async function loadFrame(){
  const round=s,k=s.stock;
  if(!['分时','五日','5分'].includes(frame)||chartBars.length||MARKET[k].kind==='期货')return;
  const loading=msg=>{if(page==='training'&&s===round&&!chartBars.length)$('missing').textContent=msg};
- const slice=MARKET[k].bars.slice(0,s.from+s.day+1).slice(frame==='五日'?-5:-1);
- const days=new Set(slice.map(b=>b[0]));
- try{await fillMarket(k,true,loading,new AbortController(),slice[0]?.[0]>20260806?'gap':'all',days)}catch{}
+ const shown=MARKET[k].bars.slice(0,s.from+s.day+1).slice(frame==='五日'?-5:-1);
+ try{
+   if(shown[0]?.[0]>20260806)await loadRecent(k);
+   else await fillMarket(k,true,loading);
+ }catch{}
  if(s===round&&page==='training'){refresh();controls()}
 }
 </script>
@@ -7549,7 +7441,6 @@ function modal(title,html,back=false){
   document.querySelector('.shell').inert=true;
 }
 function closeSheet(){
-  retryPair=null;
   $('overlay').hidden=true;document.body.style.overflow='';document.querySelector('.shell').inert=false;reviewing=null;
 }
 function period(r){
@@ -7642,10 +7533,6 @@ document.addEventListener('click',e=>{
  case 'home':case 'challenge':case 'profile':case 'patterns':route(op);break;
  case 'mode':setup(v);break;
  case 'onlinePick':{const length=draft.days;setup(9,false,true);draft.days=length;draft.one=true;setup(null,true);break}
- case 'pair':case 'unpair':setPair(op==='unpair');break;
- case 'supplement':
-   if(!draft.intra)execution(true);
-   draft.one=true;draft.at=0;draft.year=0;setup(null,true);queryMinutes(v,true,'gap');break;
  case 'queryMinutes':if(!draft.intra&&MARKET[v].kind==='股票')execution(true);queryMinutes(v);break;
  case 'live':setup(0,false,true);break;
  case 'precision':draft.one=v===1;draft.year=0;draft.at=0;setup(null,true);break;
@@ -7726,17 +7613,5 @@ window.addEventListener('pagehide',suspend);
 try{indexedDB.deleteDatabase('CandleLab-Minutes-v1')}catch{}
 route('home');
 if(s&&!s.done&&(s.day||s.trades.length))loadRecord(s,()=>route('training'));
-</script>
-<script>
-document.getElementById('downloads').addEventListener('click',()=>{
- modal('下载逐日 3.5', `
- <p class="release-note">网页版可直接练习日 K 和分时。需要补查 2026 年 8 月 6 日以来缺失的分钟行情时，可使用以下版本。</p>
- <a class="release-link" download="逐日-Mac-3.5.zip" href="./zhuri-mac-3.5.zip">Mac 版<span>下载 ZIP ↓</span></a>
- <p class="release-note">解压后双击「启动逐日.command」，保留终端窗口。需要 Python 3.7 或更高版本。</p>
- <a class="release-link" download="逐日-iPhone-3.5.zip" href="./zhuri-iphone-3.5.zip">iPhone · Scriptable 版<span>下载 ZIP ↓</span></a>
- <p class="release-note">解压后把「逐日.scriptable」导入 Scriptable。补查分时需要同一可信 Wi-Fi 下的 Mac 启动「手机行情.command」，再在手机「指定训练」中连接 Mac。</p>
- <p class="release-note">行情按需查询。浏览器、Mac 启动器和手机的训练记录分别保存在本地。</p>
- <a class="text" href="../">← 返回市场工作台</a>`);
-});
 </script>
 </body></html>
