@@ -313,8 +313,10 @@ footer a{color:var(--blue);text-decoration:none}
 .pausedDay,#reviewState{font-size:13px;color:var(--sub);line-height:1.6}
 
 .tiles .tile.t0{order:-1}
+.pausedActions button:not(.step){background:#eef4ff;color:#315ff5;font-size:14px}
+@media(max-width:365px){.pausedActions{gap:5px}.pausedActions button{padding-inline:3px}.pausedActions svg{display:none}}
 </style>
-<script type="text/plain" id="notices">逐日 3.8  ·  Data and third-party software notices
+<script type="text/plain" id="notices">逐日 3.9  ·  Data and third-party software notices
 
 A-share symbol directory, 2026-12-17. Code, name, search initials and coverage only.
 https://vip.stock.finance.sina.com.cn/mkt/#hs_a
@@ -599,7 +601,7 @@ SOFTWARE.</script></head>
 <section class="panel" id="trades"></section>
 </aside>
 </main>
-<footer><a href="../">返回市场工作台</a>　·　逐日 3.8　·　仅供模拟练习</footer>
+<footer><a href="../">返回市场工作台</a>　·　逐日 3.9　·　仅供模拟练习</footer>
 </div>
 <div id="overlay" hidden><section id="sheet" role="dialog" aria-modal="true"></section></div>
 <div id="toast" role="status" hidden></div>
@@ -6378,11 +6380,24 @@ function intraday(k,b,number){
    }
    return msg;
  }
+ // Daily actions use official closes even if a minute feed is in memory.
+ // Mark the paused day before moving forward. Its T+1 lock lasts through
+ // that close, and is released only when we actually enter a new day.
+ function closeDay(s){
+   if(s.done||!trading(s))return '';
+   s.slot=48;
+   return evaluate(s);
+ }
  function next(s,order=null){
    if(s.done)return '';
-   if(trading(s))return step(s,240);
-   s.day++;s.locked=0;delete s.slot;
    const log=[];
+   if(trading(s)){
+     const msg=closeDay(s);
+     if(msg)log.push(msg);
+     if(s.done)return log.join(' · ');
+   }
+   if(s.day>=s.cfg.days||!asset(s).bars[s.from+s.day+1])return '已到训练区间末尾';
+   s.day++;s.locked=0;delete s.slot;
    if(order){
      const t=trade(s,order.open,order.pct,bar(s)[1],'隔夜');
      log.push(t?'开盘成交 '+t.qty+' × '+(t.p/100).toFixed(2):'开盘未成交');
@@ -6414,7 +6429,7 @@ function intraday(k,b,number){
      ratio:neg.length&&pos.length?-avg(pos)/avg(neg):null,
      win:sells.length?pos.length/sells.length:null,fees:s.trades.reduce((v,t)=>v+t.fee,0)};
  }
- return {pending,usesMinute,setSettlement,points,grouped,hasBars,minute,stride,trading,hasDay,openDay,step,time,intraday,side,start,asset,price,bar,equity,quote,trade,next,stats,available,limit,lot};
+ return {pending,usesMinute,setSettlement,points,grouped,hasBars,minute,stride,trading,hasDay,openDay,closeDay,step,time,intraday,side,start,asset,price,bar,equity,quote,trade,next,stats,available,limit,lot};
 })();
 if(typeof module!=='undefined')module.exports=Sim;
 </script>
@@ -7862,7 +7877,7 @@ function animateStep(ms){
  sweep=0;sweepStart=performance.now();sweepDuration=ms*.9;
 }
 function startAuto(skip=0){
- if(Sim.pending(s))return openDay();
+ if(Sim.pending(s)&&intradayChart())return openDay();
  if(auto&&!skip)return stopAuto();
  if(s.done||skip&&!Sim.trading(s))return;
  stopAuto();pressed=false;
@@ -7881,7 +7896,7 @@ function plot(){
 }
 function updateQuote(html){
  const root=$('quote');
- if(auto&&root.querySelector('#auto')?.textContent==='Ⅱ 暂停'){
+ if(auto&&root.querySelector('#auto')?.textContent==='Ⅱ 暂停'&&!!root.querySelector('.marketTime')===(s.slot!=null)){
    const holder=document.createElement('div');holder.innerHTML=html;
    const old=root.firstElementChild,now=holder.firstElementChild;
    old.children[0].innerHTML=now.children[0].innerHTML;
@@ -7898,7 +7913,7 @@ function showQuote(){
  let name=s.done||s.cfg.mode===9?stock.name:icon('blind')+'匿名'+stock.kind;
  if(focusIndex!=null)name=(frame==='日K'?'第 '+(idx-s.from)+' 日':b[8]?'第 '+b[7]+' 日 '+b[8]:frame+' · '+(idx-chartBars.length+1));
  updateQuote(`<div class="split"><span class="badge">${name}</span>
- ${s.slot!=null?`<b class="marketTime">${s.cfg.mode===9?'<small>'+dateStr(bars[i][0])+'</small>':''}${Sim.time(s.slot)}</b>`:`<small id="elapsed">${clock(s.elapsed||0)}</small>`}<button class="text" id="auto" data-do="auto" ${s.done?'disabled':''}>${waiting?'恢复分时':auto?'Ⅱ 暂停':'▶ 播放'}</button>
+ ${s.slot!=null?`<b class="marketTime">${s.cfg.mode===9?'<small>'+dateStr(bars[i][0])+'</small>':''}${Sim.time(s.slot)}</b>`:`<small id="elapsed">${clock(s.elapsed||0)}</small>`}<button class="text" id="auto" data-do="auto" ${s.done?'disabled':''}>${auto?'Ⅱ 暂停':'▶ 播放'}</button>
  ${waiting?'<small>昨收</small>':Sim.trading(s)&&intradayChart()?'<span class="speedNow">'+rate+'×</span>':'<button class="text" data-do="speed">'+(1200/speed)+'×</button>'}
  <button class="text" data-do="${s.done?'review':'finish'}" ${waiting?'disabled':''}>${s.done?'复盘':'结束'}</button></div>
  <div class="line quoteLine"><span class="num ${tone(delta)}">${money(b[4])}</span><span class="delta ${tone(delta)}">${delta>0?'+':''}${money(delta)} &nbsp;${pct(delta/prev)}</span><div class="grow"></div>
@@ -7930,25 +7945,30 @@ function choices(type,values,chosen){
   return `<div class="chooser">${values.map(([v,text])=>`<button data-do="${type}" data-v="${v}" class="${v===chosen?'selected':''}" aria-pressed="${v===chosen}">${text}</button>`).join('')}</div>`;
 }
 function controls(){
- if(Sim.pending(s)&&!s.done){
-   $('controls').innerHTML=`<div class="pausedDay">本局暂停于 ${Sim.time(s.slot)}，日 K 显示至上一交易日。</div><button class="primary" data-do="openDay">继续分时 · ${Sim.time(s.slot)}</button>`;
+ if(s.done){$('controls').innerHTML='<div class="sheetActions"><button class="secondary" data-do="review" style="margin:0">本局复盘</button><button class="primary" data-do="new" style="margin:0">再来一局</button></div>';return}
+ const live=Sim.trading(s),night=s.cfg.overnight&&!live;
+ const intraframe=intradayChart(),paused=live&&!intraframe;
+ const last=s.day>=s.cfg.days;
+ const dayLabel=last?'收盘结算':s.day+1===s.cfg.days?'下一日结算':'下一日';
+ const nextSession=frame==='分时'||intraframe&&!night&&canOpen();
+ const forward=auto?'Ⅱ 暂停':live&&intraframe?'继续走盘':nextSession?'次日开盘':dayLabel;
+ const stepButton=`<button data-do="next" class="step">${forward}${auto?'':icon('step')}</button>`;
+ const today=last?'':'<button data-do="closeDay">今日收盘</button>';
+ if(Sim.pending(s)){
+   $('controls').innerHTML=`<div class="pausedDay">本局暂停于 ${Sim.time(s.slot)}，日 K 显示至上一交易日。</div>
+    <div class="actions pausedActions"><button data-do="openDay">继续分时</button>${today}${stepButton}</div>`;
    return;
  }
- if(s.done){$('controls').innerHTML='<div class="sheetActions"><button class="secondary" data-do="review" style="margin:0">本局复盘</button><button class="primary" data-do="new" style="margin:0">再来一局</button></div>';return}
- const live=Sim.trading(s),openNext=canOpen(),night=s.cfg.overnight&&!live;
  const button=open=>{
    const q=Sim.quote(s,open,fraction,Sim.price(s),night);
    if(open&&s.shares&&s.cfg.split===false){q.qty=0;q.reason='单仓模式'}
    return `<button data-do="${open?'buy':'sell'}" class="${q.buy?'buy':'sell'} ${q.qty?'':'locked'}">${s.cfg.short?open?'开空':'平空':open?'买入':'卖出'}<small>${q.qty?(night?'约 ':'')+q.qty+(Sim.asset(s).kind==='股票'?' 股':' 份'):q.reason}</small></button>`
  };
- const intraframe=intradayChart();
  const rule=s.cfg.t0?'T+0 练习 ⇄':'T+1 底仓 ⇄';
- const quick=live&&!intraframe?`<div class="pace entry"><span>已暂停 · ${Sim.time(s.slot)}</span><button data-do="frame" data-v="0">继续分时 ${icon('right')}</button></div>`:live?`<div class="line rates" role="group" aria-label="播放倍速"><span class="label">播放倍速</span>${choices('playRate',replayRates.map(n=>[n,n+'×']),rate)}</div><div class="pace">
+ const quick=paused?`<div class="pace entry"><span>已暂停 · ${Sim.time(s.slot)}</span>${today}<button data-do="frame" data-v="0">继续分时 ${icon('right')}</button></div>`:live?`<div class="line rates" role="group" aria-label="播放倍速"><span class="label">播放倍速</span>${choices('playRate',replayRates.map(n=>[n,n+'×']),rate)}</div><div class="pace">
    ${Sim.lot(s)===1?'<span>T+0</span>':'<button class="settle" data-do="settlement" title="切换本局交易规则">'+rule+'</button>'}
    ${[3,6,48].map(n=>`<button data-do="skip" data-v="${n}" class="${auto?.skip===n?'running':''}">${n===48?'到收盘':'» '+n*5+' 分'}</button>`).join('')}</div>`:
-   openNext&&!night&&!s.cfg.intra?`<div class="pace entry"><span>当前 15:00 · 已收盘</span><button data-do="openDay">进入次日分时 ${icon('right')}</button></div>`:'';
- const nextSession=frame==='分时'||openNext&&intraframe&&!night;
- const forward=auto?'Ⅱ 暂停':live?(intraframe?'继续走盘':'到收盘'):nextSession?'次日开盘':s.day+1===s.cfg.days?'下一日结算':'下一日';
+   '';
  if(auto&&live&&$('controls').querySelector('.step')?.textContent==='Ⅱ 暂停'&&$('controls').querySelector('.pace:not(.entry)')){
    const root=$('controls');
    const settle=root.querySelector('.settle');
@@ -7962,10 +7982,10 @@ function controls(){
  }
  $('controls').innerHTML=`${quick}<div class="line"><span class="label">${night?'隔夜比例':'下单比例'}</span>${choices('fraction',[[25,'1/4'],[50,'半仓'],[75,'3/4'],[100,'全仓']],fraction)}</div>
  <div class="actions">${button(true)}${button(false)}
- <button data-do="next" class="step">${forward}${auto?'':icon('step')}</button></div>`;
+ ${stepButton}</div>`;
 }
 function render(){
- document.querySelector('main').classList.toggle('realtime',!s.done&&(Sim.trading(s)||canOpen()&&!s.cfg.intra&&!s.cfg.overnight));
+ document.querySelector('main').classList.toggle('realtime',!s.done&&Sim.trading(s));
  refresh();
  const value=Sim.equity(s),gain=value-s.cfg.funds,t=Sim.stats(s);
  $('account').innerHTML=`<div class="split"><div><label>总资产（元）</label><b class="value">${cash(value)}</b></div><div class="end"><label>本局收益</label><b class="value ${tone(gain)}">${pct(t.roi)}</b></div></div>
@@ -8040,18 +8060,19 @@ function finish(){
 function canOpen(){
  return s&&!s.done&&!Sim.trading(s)&&s.day<s.cfg.days&&Sim.hasDay(s);
 }
-function advance(order=null){
+function advance(order=null,closeOnly=false){
  if(s.done)return;
  const live=Sim.trading(s);
  if(!live&&!order&&(frame==='分时'||!s.cfg.overnight&&canOpen()&&['五日','5分'].includes(frame)))return openDay();
  offset=0;
  const ms=auto?interval():240;
- const log=live?Sim.step(s,intradayChart()?1:240):Sim.next(s,order);
- if(log||live&&(s.slot===48||auto?.target!=null&&Sim.minute(s)>=auto.target))stopAuto();
+ const walking=live&&intradayChart();
+ const log=closeOnly?Sim.closeDay(s):walking?Sim.step(s):Sim.next(s,order);
+ if(log||walking&&(s.slot===48||auto?.target!=null&&Sim.minute(s)>=auto.target))stopAuto();
  if(log)toast(log);else if(!live)$('toast').hidden=true;
  if(s.done)return finish();
- if(live&&!log)animateStep(ms);
- if(!auto||!live||Sim.minute(s)%10===0)save();
+ if(walking&&!log)animateStep(ms);
+ if(!auto||!walking||Sim.minute(s)%10===0)save();
  render();
  if(!auto&&sweep<1&&!animation)animation=requestAnimationFrame(tick);
 }
@@ -8074,7 +8095,7 @@ function order(open){
  else{sweep=1;save();render();toast(t.at+' · '+(t.buy?'买入':'卖出')+t.qty+' × '+money(t.p)+' 元')}
 }
 function rules(){
- modal('交易与统计口径',`<h3>盲测与分时</h3><p>常规训练默认显示日 K，点击「分时」后查询盘中行情，从下个交易日 09:30 自动走盘。盘中切到其他图表会暂停，切回分时从当前时刻继续。按最后已揭示的分钟价或 5 分钟收盘价成交。分时播放 1× 每秒走一个采样点，可随时切换 4×、10× 或 30×。点击 » 15 分、» 30 分或到收盘可连续快进，买卖和调整比例时保持播放，点暂停可定格价格下单。11:30 后跳过午休，下一笔为 13:01 或 13:05。到收盘后可进入次日。分时按所选精度连线，五日图按 5 分钟汇总。1 分钟模式的盘中高低与 5 分图由已知分钟价格计算，只有分钟采样的历史区间也按此方式汇总 5 分图，收盘后日线使用完整行情。橙线为当日按成交量加权的收盘均价。拖动读数，点画线后点图添加水平线。周月 K 仅聚合已揭示行情。</p>
+ modal('交易与统计口径',`<h3>盲测与分时</h3><p>日 K 点「下一日」直接到下一个交易日收盘。盘中切回日 K 后，「今日收盘」只走完当天，「下一日」依次结算今天和下个交易日。两者均按每日收盘价检查止盈止损，不读取分时。点「分时」才从下个交易日 09:30 自动走盘。盘中切到其他图表会暂停，切回分时从当前时刻继续。按最后已揭示的分钟价或 5 分钟收盘价成交。分时播放 1× 每秒走一个采样点，可随时切换 4×、10× 或 30×。点击 » 15 分、» 30 分或到收盘可连续快进，买卖和调整比例时保持播放，点暂停可定格价格下单。11:30 后跳过午休，下一笔为 13:01 或 13:05。到收盘后可进入次日。分时按所选精度连线，五日图按 5 分钟汇总。1 分钟模式的盘中高低与 5 分图由已知分钟价格计算，只有分钟采样的历史区间也按此方式汇总 5 分图，收盘后日线使用完整行情。橙线为当日按成交量加权的收盘均价。拖动读数，点画线后点图添加水平线。周月 K 仅聚合已揭示行情。</p>
  <h3>成交与风险</h3><p>股票、ETF 每手 100 份，默认 T+1。用隔夜底仓做 T，今日买入的仓位次日解锁。盘中点「T+1 底仓」可切换本局 T+0 练习，当日新仓也能卖出。指数和期货按每点 1 元模拟，支持当日平仓。买入占可用额度，卖出占可卖数量。逐日模式默认按收盘价成交，隔夜模式点单即推进到次日，按开盘价重新算数量并尝试成交。</p>
  <p>开启涨跌停限制时，按前收盘和板块阈值近似判断。ST 按目录中的当前名称标记，历史状态可能不同。分时训练在开盘及每个已揭示的采样点检查止盈止损，逐日训练按收盘价检查。杠杆为简化额度，未计利息、队列、滑点和分红，权益可为负。行情来自联网查询，仅供练习。</p>
  <h3>复盘指标</h3><p>仓位达到 80% 记为重仓。持仓率与重仓率按隔夜日数占比计算。开仓胜率按空仓到清仓的完整交易及期末市值结算，盈亏比为盈利平仓均额除以亏损平仓均额的绝对值。最大回撤取已推进时点权益相对历史高点的最大跌幅。</p>
@@ -8106,6 +8127,7 @@ document.addEventListener('click',e=>{
  case 'execution':execution(!!v);break;
  case 'pickStock':changeStock(v);setup(null,true);queryMinutes(v,false);break;
  case 'openDay':openDay();break;
+ case 'closeDay':stopAuto();advance(null,true);break;
  case 'skip':startAuto(v);break;
  case 'prefs':case 'new':setup(s?.cfg.mode||0);break;
  case 'opt':draft[b.dataset.field]=b.dataset.field==='days'?v:b.dataset.v;setup(null,true);break;
