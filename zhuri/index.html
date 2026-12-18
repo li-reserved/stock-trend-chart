@@ -318,8 +318,24 @@ footer a{color:var(--blue);text-decoration:none}
 
 #sessionProgress{width:100%;height:6px;accent-color:var(--blue)}
 #sessionHint:not(:empty){display:block;color:var(--blue);text-align:right;margin-bottom:8px}
+#opening{width:100%;margin-top:6px;background:#f4f7fd;padding:5px 9px;gap:5px;border-radius:8px;color:var(--sub);font-size:12px;flex-wrap:wrap}
+#bidStage{font-size:12px;color:#966112}
+#bidTime{font-variant-numeric:tabular-nums}
+#bidForm .label{width:66px}
+#bidForm .actions{margin-top:6px}
+#bidForm .actions button{font-size:14px;min-height:44px}
+.bidPriceLine{justify-content:space-between;gap:6px;margin:6px 0}
+#bidPrice{width:86px;font-size:16px;text-align:right;height:34px;min-height:0;padding:5px 8px}
+#bidOrder{font-size:12px;line-height:1.45}
+@media(max-width:759px){.bidding .market:not(.expanded) #chart{height:clamp(165px,calc(100dvh - 580px - env(safe-area-inset-top) - env(safe-area-inset-bottom)),450px)}}
+@media(max-width:380px){#opening{font-size:10px;padding:5px}#timeframes button{font-size:12px}#bidOrder{font-size:11px}}
+
+.market:has(#opening[aria-expanded=true]:not([hidden])) .legend button,.bidding .legend button{display:none}
+.bidding #ma,.market:has(#opening[aria-expanded=true]:not([hidden])) #ma{flex:1;justify-content:space-between;gap:3px;font-size:clamp(9px,2.9vw,12px)}
+
+.market:has(#opening[aria-expanded=true]:not([hidden])) .legend .grow,.bidding .legend .grow{display:none}
 </style>
-<script type="text/plain" id="notices">逐日 3.10  ·  Data and third-party software notices
+<script type="text/plain" id="notices">逐日 3.11  ·  Data and third-party software notices
 
 A-share symbol directory, 2026-12-17. Code, name, search initials and coverage only.
 https://vip.stock.finance.sina.com.cn/mkt/#hs_a
@@ -594,7 +610,7 @@ SOFTWARE.</script></head>
 <div id="page"></div><nav id="nav"></nav><main hidden>
 <section class="panel market">
 <div id="quote"></div>
-<div id="timeframes"></div><div class="line legend"><div id="ma"></div><div class="grow"></div>
+<div id="timeframes"></div><button class="split" data-do="showBid" id="opening" hidden></button><div class="line legend"><div id="ma"></div><div class="grow"></div>
 <button data-do="out" aria-label="缩小"><svg><use href="#minus"/></svg></button>
 <button data-do="in" aria-label="放大"><svg><use href="#plus"/></svg></button></div>
 <div id="chart"><div id="missing" hidden></div><canvas id="plot" aria-label="日线、均线与成交量，触摸查看历史价格"></canvas></div><div class="tools" id="tools"></div>
@@ -604,7 +620,7 @@ SOFTWARE.</script></head>
 <section class="panel" id="trades"></section>
 </aside>
 </main>
-<footer><a href="../">返回市场工作台</a>　·　逐日 3.10　·　仅供模拟练习</footer>
+<footer><a href="../">返回市场工作台</a>　·　逐日 3.11　·　仅供模拟练习</footer>
 </div>
 <div id="overlay" hidden><section id="sheet" role="dialog" aria-modal="true"></section></div>
 <div id="toast" role="status" hidden></div>
@@ -6317,11 +6333,15 @@ function intraday(k,b,number){
    if(reason)qty=0;
    return {day:s.day,buy,opening,qty,p,fee:fee(s,qty*p,!buy),reason};
  }
- function trade(s,opening,pct,p=price(s),tag=''){
+ function trade(s,opening,pct,p=price(s),tag='',fixedQty){
    const t=quote(s,opening,pct,p);
    if(!t.qty)return null;
+   if(fixedQty!==undefined){
+     if(!Number.isSafeInteger(fixedQty)||fixedQty<=0||fixedQty>t.qty||fixedQty%lot(s))return null;
+     t.qty=fixedQty;t.fee=fee(s,t.qty*p,!t.buy);
+   }
    t.tag=tag;
-   t.at=tag==='隔夜'?'09:30':time(s.slot??48);
+   t.at=tag==='竞价'?'09:25':tag==='隔夜'?'09:30':time(s.slot??48);
    const sum=t.p*t.qty;
    s.cash+=(t.buy?-sum:sum)-t.fee;
    if(opening){
@@ -6364,12 +6384,34 @@ function intraday(k,b,number){
    const bought=s.trades.reduce((n,t)=>n+(t.day===s.day&&t.opening?t.qty:0),0);
    s.locked=t0?0:Math.min(Math.abs(s.shares),bought);
  }
- function openDay(s,fine=usesMinute(s,s.day+1)){
+ // Practice orders are sized at the submitted limit. Do not silently buy
+ // more shares when a better historical opening price becomes available.
+ function auctionQuote(s,opening,pct,p){
+   if(s.done||trading(s)||s.day>=s.cfg.days||asset(s).kind!=='股票'||s.cfg.short||
+      !Number.isSafeInteger(p)||p<=0)return {qty:0,reason:'请填写有效限价'};
+   const i=s.from+s.day,prev=asset(s).bars[i][4],cap=limit(asset(s),i+1);
+   if(s.cfg.limits&&(p<Math.round(prev*(1-cap))||p>Math.round(prev*(1+cap))))
+     return {qty:0,reason:'限价超出模拟涨跌幅范围'};
+   return {...quote(s,opening,pct,p,true),pct};
+ }
+ function openDay(s,fine=usesMinute(s,s.day+1),bid=null){
    if(s.done||trading(s)||s.day>=s.cfg.days||!hasDay(s))return false;
    if(fine&&!TICKS[s.stock]?.[asset(s).bars[s.from+s.day+1][0]])return false;
    if(fine&&!usesMinute(s,s.day+1))(s.minuteDays??=[]).push(s.day+1);
+   const request=bid&&auctionQuote(s,bid.opening,bid.pct,bid.p);
    s.day++;s.slot=0;s.locked=0;
-   return {msg:evaluate(s)};
+   let fill=null,reason='';
+   if(request){
+     const p=asset(s).bars[s.from+s.day][1];
+     if(!request.qty||request.qty!==bid.qty)reason='委托数量无效';
+     else if(request.buy?p>bid.p:p<bid.p)reason='未达到限价';
+     else{
+       fill=trade(s,request.opening,100,p,'竞价',request.qty);
+       if(!fill)reason=quote(s,request.opening,100,p).reason||'可用额度不足';
+     }
+   }
+   const msg=evaluate(s);
+   return bid?{msg,fill,reason}:{msg};
  }
  // Even fast-forwarding processes risk at each revealed sample.
  function step(s,n=1){
@@ -6432,7 +6474,7 @@ function intraday(k,b,number){
      ratio:neg.length&&pos.length?-avg(pos)/avg(neg):null,
      win:sells.length?pos.length/sells.length:null,fees:s.trades.reduce((v,t)=>v+t.fee,0)};
  }
- return {pending,usesMinute,setSettlement,points,grouped,hasBars,minute,stride,trading,hasDay,openDay,closeDay,step,time,intraday,side,start,asset,price,bar,equity,quote,trade,next,stats,available,limit,lot};
+ return {auctionQuote,pending,usesMinute,setSettlement,points,grouped,hasBars,minute,stride,trading,hasDay,openDay,closeDay,step,time,intraday,side,start,asset,price,bar,equity,quote,trade,next,stats,available,limit,lot};
 })();
 if(typeof module!=='undefined')module.exports=Sim;
 </script>
@@ -6510,7 +6552,11 @@ function draw(canvas,s,requested,focus=null,review=false,progress=1){
  if(canvas.width!==Math.round(w*dpr))canvas.width=Math.round(w*dpr);
  if(canvas.height!==Math.round(h*dpr))canvas.height=Math.round(h*dpr);
  const ctx=canvas.getContext('2d');ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);
- const f=review?(review==='minute'?'分时':'日K'):frame,linear=['分时','五日'].includes(f),day=f==='日K',bars=review?aggregate(s,f):chartBars;
+ const f=review?(review==='minute'?'分时':'日K'):frame,linear=['分时','五日'].includes(f),day=f==='日K';
+ const bid=!review&&f==='分时'?(auction||bidReview):null,pre=!!bid&&bid===auction;
+ const visible=bid?bid.rows.slice(0,bid.step+1):[],left=bid?Math.round(w*.28):0;
+ const mark=visible.at(-1)?.p;
+ const bars=pre?[[0,mark,mark,mark,mark,0]]:review?aggregate(s,f):chartBars;
  if(!bars.length)return;
  const count=linear?bars.length:Math.min(bars.length,requested),last=bars.length-1-(review||linear?0:Math.min(offset,bars.length-count)),first=last-count+1;
  if(!review){viewLast=last;offset=bars.length-1-last}
@@ -6522,12 +6568,13 @@ function draw(canvas,s,requested,focus=null,review=false,progress=1){
    tail[4]=prev[4]+(tail[4]-prev[4])*progress;tail[5]*=progress;
    series[series.length-1]=tail;
  }
- const right=w-(bars[last][4]>=1e6?59:48),slots=linear?(f==='五日'?245:minuteChart(s)?241:49):count,dx=(right-3)/slots,x=i=>2+(i-first+.5-(moving&&i===last?1-progress:0))*dx;
+ const right=w-(bars[last][4]>=1e6?59:48),slots=linear?(f==='五日'?245:minuteChart(s)?241:49):count,dx=(right-left-3)/slots,x=i=>left+2+(i-first+.5-(moving&&i===last?1-progress:0))*dx;
  const osc=!review&&!linear&&indicator!=='关闭',top=10,bottom=Math.round(h*(osc?.55:.7))-4,floor=Math.round(h*(osc?.765:1))-18;
  const avgs=linear?[]:periods.map(n=>series.map((b,j)=>average(bars,j+first,n)));
- const low=Math.min(...series.map(b=>b[3]),...avgs.flat()),high=Math.max(...series.map(b=>b[2]),...avgs.flat());
- const ref=Sim.asset(s).bars[s.from+s.day-(f==='五日'?5:1)][4];
- const pad=Math.max((high-low)*.12,linear?Math.max(3,ref*.0015):3),max=(linear?Math.max(high,ref):high)+pad,min=(linear?Math.min(low,ref):low)-pad;
+ const quotes=visible.map(q=>q.p);
+ const low=Math.min(...series.map(b=>b[3]),...avgs.flat(),...quotes),high=Math.max(...series.map(b=>b[2]),...avgs.flat(),...quotes);
+ const ref=pre?auction.prev:Sim.asset(s).bars[s.from+s.day-(f==='五日'?5:1)][4];
+ const pad=Math.max((high-low)*.12,pre?ref*.018:linear?Math.max(3,ref*.0015):3),max=(linear?Math.max(high,ref):high)+pad,min=(linear?Math.min(low,ref):low)-pad;
  const y=v=>top+(max-v)*(bottom-top)/(max-min),vmax=Math.max(...series.map(b=>b[5]),1);
  if(!review)toPrice=py=>Math.round(max-(py-top)*(max-min)/(bottom-top));
  function line(a,b,c,d,color,width=1,dash=[]){
@@ -6542,14 +6589,50 @@ function draw(canvas,s,requested,focus=null,review=false,progress=1){
  }
  const py=y(bars[curr][4]),grid='#e7ecf4',ticks=h>400?6:4;
  for(let i=0;i<=ticks;i++){let pos=top+(bottom-top)*i/ticks;line(0,pos,right,pos,grid);if(Math.abs(py-pos)>14)label(money(max-(max-min)*i/ticks),w-1,pos,gray,'right')}
- for(let i=1;i<5;i++)line(right*i/5,top,right*i/5,bottom,grid,1,[3,3]);
- const nTicks=linear?4:w>500?6:4;
+ for(let i=1;i<5;i++)line(left+(right-left)*i/5,top,left+(right-left)*i/5,bottom,grid,1,[3,3]);
+ const nTicks=bid?2:linear?4:w>500?6:4;
  for(let j=0;j<=nTicks;j++){
-   let i=first+Math.round((slots-1)*j/nTicks),a=bars[i],val=review&&!linear?dateStr(a[0]).slice(5):f==='分时'?['09:30','10:30','午休','14:00','15:00'][j]:f==='五日'?['前4日','前3日','前2日','前1日','当日'][j]:f==='5分'?a[8]:day?i===s.from?'开局':(i>s.from?'+':'')+(i-s.from):i-bars.length+1;
-   label(val,j===0?0:j===nTicks?right:x(i),h-7,gray,j===0?'left':j===nTicks?'right':'center',10);
+   let i=first+Math.round((slots-1)*j/nTicks),a=bars[i],val=review&&!linear?dateStr(a[0]).slice(5):bid?['09:30','11:30','15:00'][j]:f==='分时'?['09:30','10:30','午休','14:00','15:00'][j]:f==='五日'?['前4日','前3日','前2日','前1日','当日'][j]:f==='5分'?a[8]:day?i===s.from?'开局':(i>s.from?'+':'')+(i-s.from):i-bars.length+1;
+   label(val,j===0?left+3:j===nTicks?right:x(i),h-7,gray,j===0?'left':j===nTicks?'right':'center',10);
  }
  if(day&&s.from>=first&&s.from<=last&&s.day>0){
    const start=x(s.from);ctx.fillStyle='#315ff508';ctx.fillRect(start,top,right-start,bottom-top);line(start,top,start,bottom,'#9ab0ee',1,[3,3]);
+ }
+ if(bid){
+   // Align indicative prices to the chart scale. Both quantity panels share
+   // the same ten-second x positions, with independent vertical scales.
+   const step=(left-6)/60,bx=i=>3+(i+.5)*step,mid=bottom+(floor-bottom)*.39;
+   const maxMatched=Math.max(1,...visible.map(q=>q.matched));
+   const maxBalance=Math.max(1,...visible.map(q=>Math.abs(q.balance)));
+   ctx.fillStyle='#edf3ff80';ctx.fillRect(0,top,left,floor-top);
+   line(left,top,left,floor,'#9caecb',1);
+   line(left/2,top,left/2,floor,'#b9c5d9',.8,[2,3]);
+   line(0,bottom,left,bottom,'#b9c5d9');
+   line(0,mid,left,mid,grid);
+   line(0,floor,left,floor,grid);
+   label('09:15–25',left/2,h-7,gray,'center',10);
+   visible.forEach((q,i)=>{
+     ctx.fillStyle=q.balance>0?red:q.balance<0?green:gray;
+     const x0=bx(i)-step*.43,bw=Math.max(.7,step*.86);
+     ctx.fillRect(x0,bottom+1,bw,(mid-bottom-3)*Math.abs(q.balance)/maxBalance);
+     ctx.fillRect(x0,floor,bw,-(floor-mid-2)*q.matched/maxMatched);
+   });
+   ctx.beginPath();ctx.strokeStyle=blue;ctx.lineWidth=1.45;
+   visible.forEach((q,i)=>{if(i)ctx.lineTo(bx(i),y(visible[i-1].p));ctx.lineTo(bx(i),y(q.p))});
+   ctx.stroke();
+   const pos=bidCursor??bid.step;
+   if(bidCursor!=null)line(bx(pos),top,bx(pos),floor,blue,.8,[2,2]);
+   ctx.beginPath();ctx.arc(bx(pos),y(visible[pos].p),2.5,0,2*Math.PI);ctx.fillStyle=blue;ctx.fill();
+   if(pre){
+     line(0,y(ref),right,y(ref),'#9aa7bd',1,[4,4]);
+     line(bx(pos),py,right,py,blue,.8,[3,3]);
+     ctx.fillStyle=blue;ctx.fillRect(right,py-8,w-right,16);label(money(mark),(w+right)/2,py,'white','center');
+     label('09:30 开盘',(left+right)/2,top+13,gray,'center',11);
+     label('未匹配量',left+6,bottom+9,gray);
+     label('匹配量',left+6,floor-9,gray);
+     line(left,floor,right,floor,grid);
+     return;
+   }
  }
  const width=Math.max(.6,dx*.68);
  series.forEach((b,j)=>{
@@ -6568,7 +6651,7 @@ function draw(canvas,s,requested,focus=null,review=false,progress=1){
      ctx.beginPath();ctx.arc(now,y(series.at(-1)[4]),3.3,0,2*Math.PI);ctx.fillStyle=blue;ctx.fill();
    }
  }else avgs.forEach((a,k)=>curve(a,y,maColors[k]));
- label('成交量  '+volume(bars[curr][5]),0,bottom+11);
+ label('成交量  '+volume(bars[curr][5]),left+2,bottom+11);
  label(volume(vmax),w-1,bottom+11,gray,'right');
  line(0,floor,right,floor,grid);
  if(osc){
@@ -6581,7 +6664,7 @@ function draw(canvas,s,requested,focus=null,review=false,progress=1){
  }
  if(!review)for(const v of marks)if(v<max&&v>min){line(0,y(v),right,y(v),'#9963db',1,[5,3]);label(money(v),0,y(v)-6,'#9863db')}
  const tint=focus!==null||linear?blue:bars[curr][4]>=(bars[curr-1]?.[4]??bars[curr][1])?red:green;
- line(0,py,right,py,tint,.8,[3,3]);ctx.fillStyle=tint;ctx.fillRect(right,py-8,w-right,16);label(money(bars[curr][4]),(w+right)/2,py,'white','center');
+ line(left,py,right,py,tint,.8,[3,3]);ctx.fillStyle=tint;ctx.fillRect(right,py-8,w-right,16);label(money(bars[curr][4]),(w+right)/2,py,'white','center');
  if(focus!==null)line(x(curr),top,x(curr),h-15,blue,1,[3,3]);
  const seen=new Set();
  for(const t of s.trades){
@@ -6592,7 +6675,9 @@ function draw(canvas,s,requested,focus=null,review=false,progress=1){
    const cy=t.buy?Math.min(bottom-5,y(bars[i][3])+10):Math.max(top+5,y(bars[i][2])-10);
    const cx=Math.max(7,x(i));ctx.beginPath();ctx.arc(cx,cy,7,0,2*Math.PI);ctx.fillStyle=t.buy?red:green;ctx.fill();label(t.buy?'B':'S',cx,cy,'white','center',10);
  }
- return px=>Math.max(first,Math.min(last,first+Math.floor((px-2)/dx)));
+ const locate=px=>Math.max(first,Math.min(last,first+Math.floor((px-left-2)/dx)));
+ locate.bidWidth=left;
+ return locate;
 }
 </script>
 <script>'use strict';
@@ -6609,7 +6694,7 @@ const modes=[
  ['指定训练','选择标的与起点','M5 3v18M5 5c5-5 9 4 15 0v10c-6 4-10-5-15 0']
 ];
 const assets=MARKET.map((a,k)=>k).filter(k=>!MARKET[k].legacy);
-const defaults={prefetch:true,funds:1e7,days:60,mode:0,board:'全部',era:'全部',fees:false,rate:.025,ratio:100,limits:true,skipST:true,leverage:1,take:30,loss:5,full:false,split:true,autoSell:false,jump:false,overnight:false,stop:false};
+const defaults={auction:true,prefetch:true,funds:1e7,days:60,mode:0,board:'全部',era:'全部',fees:false,rate:.025,ratio:100,limits:true,skipST:true,leverage:1,take:30,loss:5,full:false,split:true,autoSell:false,jump:false,overnight:false,stop:false};
 const modeTitle=r=>r.cfg.mode===9&&r.cfg.intra&&r.cfg.one?'分时回放':r.cfg.intra&&r.cfg.mode===0?'分时交易':modes[r.cfg.mode||0][0];
 const stockCount=assets.filter(k=>MARKET[k].kind==='股票').length;
 const minuteCounts=MARKET.map((_,k)=>Object.keys(TICKS[k]||{}).length);
@@ -6723,7 +6808,7 @@ function setup(mode=0,keep=false,live=false){
  const picks=m===9?[...new Set([draft.pick,...db.watch.slice(0,10),...db.history.slice(0,6).map(r=>r.stock),...assets.filter(k=>MARKET[k].kind!=='股票'),...assets.slice(0,12)])].filter(k=>assets.includes(k)):[];
  const coverage=a.kind!=='股票'?a.kind:a.board+' · '+(a.archiveStart?'分钟归档 '+dateStr(a.archiveStart).slice(0,7)+' 至 '+dateStr(a.archiveEnd).slice(0,7):'暂无早期归档，可查近期行情');
  const tip=['默认从日 K 开始，隐藏名称与日期。点「分时」进入下一交易日。','以近期首次收盘涨停为起点。','20 日均线上行，收盘回落至均线附近。','从至少连续两个交易日收盘涨停处开始。','从 60 日跌幅超过 15% 的弱势区间开始。','从收盘突破此前 20 日最高价处开始。','按指数点位模拟，1 点对应 1 元。','按主力连续价格模拟，可选做多或做空。每点 1 元，不含真实合约乘数、保证金及换月成本。','按 ETF 收盘价训练，模拟 T+1。','沪深北 '+stockCount+' 只 A 股。默认使用日 K，点「分时」后再查盘中行情。'][m];
- modal(modeTitle({cfg:draft}),`<p>${draft.intra&&m===0?'从 09:30 自动走盘，按已揭示的价格下单。可随时暂停或变速，自动跳过午休。':tip}</p>
+ modal(modeTitle({cfg:draft}),`<p>${draft.intra&&m===0?'按已揭示的价格下单。可随时暂停或变速，自动跳过午休。':tip}</p>
  ${futures?'':`<div class="execution">${choices('execution',[[0,'日 K 交易'],[1,'分时交易']],+draft.intra)}</div>`}
  <div class="form">
  ${supportsOne?'<label>分时精度</label>'+choices('precision',[[1,'1 分钟'],[5,'5 分钟']],draft.one?1:5)+(m===9?'':onePanel):''}
@@ -6749,7 +6834,8 @@ function setup(mode=0,keep=false,live=false){
  ${toggle('split','分仓模式 · 可重复加仓')}${draft.intra?'':toggle('jump','日线成交后自动推进一日')}${toggle('autoSell','期末自动平仓')}
  ${toggle('stop',draft.intra?'每个采样点检查止盈止损':'按收盘价止盈止损')}${draft.stop?field('take','止盈',1,500,'%')+field('loss','止损',1,100,'%'):''}
  ${draft.intra?'':toggle('overnight','隔夜委托 · 下日开盘成交')}
- ${!draft.intra&&(m<6||m===9&&a.kind==='股票')?toggle('prefetch','分时播放时提前准备次日行情')+'<p>仅在分时播放时联网，最多提前一天。使用移动网络时可关闭以节省流量。</p>':''}
+ ${draft.intra&&(m<6||m===9&&a.kind==='股票')?toggle('auction','分时从 09:15 模拟竞价开始'):''}
+ ${!draft.intra&&(m<6||m===9&&a.kind==='股票')?toggle('prefetch','提前准备 3 天分时')+'<p>进入日 K 后按交易日顺序准备，翻天自动补齐。使用移动网络时可关闭以节省流量。</p>':''}
  </div>
  <p>联网获取行情，仅个人模拟。杠杆会放大模拟盈亏。自动平仓受 T+1 和涨跌停限制。</p>
  ${s&&!s.done&&(s.day||s.trades.length)?'<p class="up">开新局将替换进行中的训练。已有复盘会保留。</p>':''}
@@ -6775,9 +6861,10 @@ function newRound(list){
  if(!['期货','指数'].includes(MARKET[k].kind))db.liveT0=draft.t0;
  db.cfg={...draft};
  const cfg={...draft,funds:Math.round(draft.funds*draft.ratio/100)};
- db.round=s=Sim.start(k,i,cfg);s.startDate=MARKET[k].bars[i][0];const opened=cfg.intra&&Sim.openDay(s);
- fraction=50;zoom=1;frame=cfg.intra?'分时':'日K';offset=0;marks=[];save();route('training');
- if(opened&&!opened.msg)playSession();
+ db.round=s=Sim.start(k,i,cfg);s.startDate=MARKET[k].bars[i][0];const bidStart=cfg.intra&&cfg.auction!==false&&MARKET[k].kind==='股票';
+ const opened=cfg.intra&&!bidStart&&Sim.openDay(s);
+ fraction=50;zoom=1;frame=cfg.intra&&!bidStart?'分时':'日K';offset=0;marks=[];save();route('training');
+ if(bidStart)openDay();else if(opened&&!opened.msg)playSession();
 }
 document.addEventListener('input',e=>{
  const f=e.target,k=f.dataset.key;
@@ -6811,8 +6898,8 @@ const percent=v=>v==null?'—':(100*v).toFixed(1)+'%';
 let page='home',sort='最新',starOnly=false;
 const dayLabel=ms=>ms?new Date(ms).toLocaleDateString('zh-CN'):'旧版记录';
 function route(dest){
- stopUpcoming();
- stopAuto();closeSheet();expanded=false;drawing=false;document.querySelector('.market').classList.remove('expanded');page=dest;const train=page==='training';
+ exitAuction();stopAuto();stopUpcoming();backgroundMisses.clear();
+ closeSheet();expanded=false;drawing=false;document.querySelector('.market').classList.remove('expanded');page=dest;const train=page==='training';
  $('nav').hidden=train;$('page').hidden=train;document.querySelector('main').hidden=!train;
  $('title').innerHTML=train?`<button data-do="home">${icon('back')}${modeTitle(s)}</button>`:['训练中心','形态推演','个人挑战','我的训练'][tabs.findIndex(t=>t[0]===page)];
  $('nav').innerHTML=tabs.map(([id,label,path])=>`<button data-do="${id}" class="${id===dest?'on':''}">${symbol(path)}${label}</button>`).join('');
@@ -7051,6 +7138,7 @@ const tapeSizes={"20260806":{"30":[303247248,46456469],"60":[268579787,231371683
 <script>'use strict';
 // Keep the partition sizes in ranges.js pinned to this revision.
 const tapeRoot='https://huggingface.co/datasets/phields/a-share-l2-trades/resolve/3495da9917aecd97531b7badf2c6bae423015dcb/data/l2_trades/';
+const tapeSessions=new Set();
 const tapeParts=(a,d)=>a.kind==='股票'&&['sh','sz'].includes(a.id.slice(0,2))&&tapeSizes[d]?.[a.code.slice(0,2)];
 async function tapeFile(a,d,size,index,signal,run,received){
  const url=tapeRoot+'trade_date='+dateStr(d)+'/code_prefix='+a.code.slice(0,2)+'/part-'+String(index).padStart(5,'0')+'.parquet';
@@ -7182,9 +7270,12 @@ function tapeWorker(){
  const src=[
    'const window=self;',lib,'const tapeRoot='+JSON.stringify(tapeRoot)+';',
    'const dateStr='+dateStr.toString()+';',packPoints,tapeFile,tapeIndexes,tapeRows,packTrades,readTape,
-   `onmessage=async({data:{code,bar,parts}})=>{
+   encodeDay,readRange,parseMinutes,
+   `onmessage=async({data:{code,bar,parts,source,asset,wanted}})=>{
      try{
-       const entry=await readTape(code,bar,parts,new AbortController().signal,msg=>postMessage({msg}));
+       const {signal}=new AbortController(),progress=msg=>postMessage({msg});
+       const entry=source?await parseMinutes(source,asset,signal,progress,wanted):
+         await readTape(code,bar,parts,signal,progress);
        postMessage({entry});
      }catch{postMessage({failed:true})}
    };`
@@ -7194,33 +7285,36 @@ function tapeWorker(){
  catch{return undefined}
  finally{URL.revokeObjectURL(url)}
 }
+async function runReader(worker,payload,signal,progress){
+ let abort;
+ try{
+   if(signal.aborted)return;
+   return await new Promise((resolve,reject)=>{
+     abort=()=>resolve(undefined);
+     signal.addEventListener('abort',abort,{once:true});
+     worker.onerror=()=>reject(Error('行情解析失败'));
+     worker.onmessage=({data})=>{
+       if(data.msg)progress(data.msg);
+       else if(data.failed)reject(Error('分段行情暂不可用'));
+       else resolve(data.entry);
+     };
+     worker.postMessage(payload);
+   });
+ }finally{
+   if(abort)signal.removeEventListener('abort',abort);
+   worker.terminate();
+ }
+}
 async function loadTape(k,b,signal,progress){
  const a=MARKET[k],d=b[0],parts=tapeParts(a,d);
  if(signal.aborted||!parts||TICKS[k]?.[d])return;
  progress('正在整理 '+dateStr(d)+' 的分时行情…');
  const worker=tapeWorker();
- let entry;
- if(worker){
-   let abort;
-   try{
-     entry=await new Promise((resolve,reject)=>{
-       abort=()=>resolve(undefined);
-       signal.addEventListener('abort',abort,{once:true});
-       worker.onerror=()=>reject(Error('行情解析失败'));
-       worker.onmessage=({data})=>{
-         if(data.msg)progress(data.msg);
-         else if(data.failed)reject(Error('分段行情暂不可用'));
-         else resolve(data.entry);
-       };
-       worker.postMessage({code:a.code,bar:b,parts});
-     });
-   }finally{
-     signal.removeEventListener('abort',abort);
-     worker.terminate();
-   }
- }else entry=await readTape(a.code,b,parts,signal,progress);
+ const entry=worker?await runReader(worker,{code:a.code,bar:b,parts},signal,progress):
+   await readTape(a.code,b,parts,signal,progress);
  if(entry&&!signal.aborted){
    (TICKS[k]??={})[d]=entry;
+   tapeSessions.add(k+':'+d);
    minuteCounts[k]=Object.keys(TICKS[k]).length;
  }
 }
@@ -7236,12 +7330,16 @@ function encodeDay(bar,rows){
  const extra=rows.length-240;
  if(extra&&rows[0][0]!==570)return;
  let shares=extra?rows[0][5]:0,vol=0,prev=bar[1];
- const buf=[0,0];
+ const buf=[];
  function write(n){
    n=n<0?-n*2-1:n*2;
    while(n>=128){buf.push((n%128)|128);n=Math.floor(n/128)}
    buf.push(n);
  }
+ // Preserve an explicit, single-price opening sample separately. A
+ // 240-row feed starts at 09:31 and cannot establish the auction volume.
+ if(extra&&rows[0].slice(1,5).every(v=>v===bar[1]))vol=Math.round(shares/100);
+ write(0);write(vol);
  for(let i=1;i<=240;i++){
    const row=rows[i-1+extra];
    if(row[0]!==570+i+(i>120?90:0))return;
@@ -7451,7 +7549,9 @@ async function loadRecent(k,feed='minute'){
 async function archive(k,signal,progress,wanted){
  if(archives.has(k)||!MARKET[k].archiveStart||wanted&&!wanted.length)return;
  const source=await indexFor(k,signal);
- const days=await parseMinutes(source,MARKET[k],signal,progress,wanted);
+ const {bars,firstDate}=MARKET[k],worker=tapeWorker();
+ const days=worker?await runReader(worker,{source,asset:{bars,firstDate},wanted},signal,progress):
+   await parseMinutes(source,MARKET[k],signal,progress,wanted);
  if(signal.aborted||!Object.keys(days).length)throw Error('没有完整分钟行情');
  TICKS[k]={...days,...TICKS[k]};minuteCounts[k]=Object.keys(TICKS[k]).length;
  if(!wanted)archives.add(k);
@@ -7460,7 +7560,7 @@ function onlinePanel(k){
  const a=MARKET[k];
  const label=queries.get(k)?.minutes?'取消查询':a.archiveStart?'查询全部历史':a.kind==='期货'?'查询日线':'查近期分时';
  const message=reports.get(k)||'可选择已核验的分时起点。';
- if(!draft.intra)return `<div class="netBox" id="onlinePanel"><span role="status">${a.bars.length?'已获取 '+a.bars.length+' 根日 K。切到分时后再查盘中行情。':queries.has(k)?'正在获取日线…':'开局只查日线，切到分时后再查盘中行情。'}</span></div>`;
+ if(!draft.intra)return `<div class="netBox" id="onlinePanel"><span role="status">${a.bars.length?'已获取 '+a.bars.length+' 根日 K。':queries.has(k)?'正在获取日线…':'开局时查询日线。'}</span></div>`;
  return `<div class="netBox" id="onlinePanel"><button type="button" data-do="queryMinutes" data-v="${k}">${label}</button><span role="status">${message}</span></div>`;
 }
 function reportMinutes(k,text){
@@ -7719,8 +7819,9 @@ function replaySetup(code,date){
    <div id="stockHits" hidden></div>
    <div class="split"><label for="replayDate">开盘日期</label><button type="button" class="text" data-do="recentDay">最近可用</button></div>
    <input type="date" id="replayDate" aria-label="开盘日期">
-   <small class="coverage">日期留空从最近可用区间开始。指定日期从当天 09:30 回放，自动逐分钟走盘。</small>
+   <small class="coverage">日期留空从最近可用区间开始。开启竞价时从 09:15 开始，否则直接进入 09:30 分时。</small>
    <label>回放长度</label>${choices('replayDays',[1,2,3,5].map(n=>[n,n+' 日']),draft.days)}
+   ${toggle('auction','从 09:15 模拟竞价开始')}
    ${toggle('skipST','剔除已标记 ST 的股票')}
    ${toggle('t0','T+0 练习 · 当日买入可当日卖出')}
    <small class="coverage">关闭时按 T+1 练习。播放时可变速、买卖，点暂停可定格下单。</small>
@@ -7821,47 +7922,229 @@ async function runReplay(form){
 }
 </script>
 <script>'use strict';
-let sessionRequest=null,upcoming=null,warmTimer;
-function scheduleUpcoming(){
- // A quick glance followed by a return to daily candles should cost nothing extra.
- if(frame!=='分时'||upcoming||warmTimer)return;
- warmTimer=setTimeout(()=>{
-   warmTimer=null;
-   if(auto)prepareUpcoming();
- },1200);
+// Opening samples in the 1-minute series have two distinct meanings.
+// L2 contains prints before 09:30. A vendor's 09:30 bucket is only a sample.
+function openingData(r,j){
+ const k=r.stock,a=Sim.asset(r),i=r.from+j,b=a.bars[i],prev=a.bars[i-1][4];
+ const lots=Sim.points(k,b,j)[0]?.[5]||0;
+ const verified=lots>0&&tapeSessions.has(k+':'+b[0]);
+ return {price:b[1],change:b[1]/prev-1,prev,lots,verified};
 }
+function openingText(r,j){
+ const m=openingData(r,j);
+ return (m.verified?'09:25 竞价':'开盘')+' '+money(m.price)+' · '+pct(m.change)+' · '+
+   (m.verified?volume(m.lots):m.lots?'09:30 采样 '+volume(m.lots):'竞价量未单列');
+}
+let auction=null,bidReview=null,bidCursor=null;
+function showOpening(){
+ const el=$('opening');
+ el.hidden=!!auction||frame!=='分时'||!chartBars.length||Sim.pending(s)||Sim.asset(s).kind!=='股票';
+ if(el.hidden){bidReview=null;bidCursor=null;if(el.dataset.key){el.replaceChildren();delete el.dataset.key}return}
+ const key=s.stock+'-'+(s.from+s.day);
+ if(bidReview?.key!==key)bidReview=null;
+ el.setAttribute('aria-expanded',String(!!bidReview));
+ if(el.dataset.key===key&&el.dataset.expanded===String(!!bidReview))return;
+ el.dataset.key=key;el.dataset.expanded=String(!!bidReview);
+ const m=openingData(s,s.day);
+ el.innerHTML='<span class="blue">'+(bidReview?'收起竞价 ▴':'竞价回看 ▾')+'</span><b class="'+tone(m.change)+'">'+money(m.price)+'　'+pct(m.change)+'</b><span>'+
+    (m.verified?'09:25 成交 '+volume(m.lots):m.lots?'09:30 采样 '+volume(m.lots):'竞价量未单列')+'</span>';
+}
+function toggleBidReview(){
+ if(frame!=='分时'||auction||$('opening').hidden)return;
+ stopAuto();bidCursor=null;
+ bidReview=bidReview?null:{key:$('opening').dataset.key,rows:practiceBook(s,s.day),step:59};
+ refresh();
+}
+function bidLegend(){
+ const b=auction||bidReview;
+ const i=bidCursor??b.step,q=b.rows[i],t=15+Math.floor(i/6);
+ $('ma').innerHTML='<span class="blue">模拟 '+(bidCursor==null?'':'9:'+t+':'+(i%6)+'0 ')+money(q.p)+'</span><span>匹配 '+volume(q.matched)+'</span><span class="'+tone(q.balance)+'">未匹配 '+(q.balance>=0?'买':'卖')+volume(Math.abs(q.balance))+'</span>';
+}
+function pauseAuction(){
+ if(!auction)return;
+ clearInterval(auction.timer);auction.timer=null;
+ if($('bidPlay'))$('bidPlay').textContent='▶ 播放';
+ if($('bidToggle'))$('bidToggle').textContent='继续竞价';
+}
+function exitAuction(){
+ if(!auction)return;
+ pauseAuction();auction=null;
+ document.querySelector('main').classList.remove('bidding');
+ bidCursor=null;
+}
+function auctionLocked(){
+ return auction?.order&&auction.step>=30;
+}
+// Simulate crossing bids and asks every ten seconds using only the
+// preceding session. Both quantity series and the price use the same book.
+function practiceBook(r,day=r.day+1){
+ const a=Sim.asset(r),i=r.from+day-1,prev=a.bars[i][4],cap=Sim.limit(a,i+1);
+ let seed=(+a.code^a.bars[i][0])>>>0;
+ const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+ const base=Math.max(10,a.bars[i][5]/1600),orders=[];
+ let drift=(random()-.5)*.044;
+ return Array.from({length:60},(_,t)=>{
+   if(t>0&&t<30&&random()<.65)orders.splice(0,Math.ceil(orders.length*random()*.3));
+   drift=drift*.94+(random()-.5)*(t<30?.022:.012);
+   for(let n=0;n<6;n++){
+     const gap=Math.max(-cap,Math.min(cap,drift+(random()-.5)*.036));
+     orders.push({buy:n%2===0,p:Math.max(1,Math.round(prev*(1+gap))),qty:Math.ceil(base*(.15+random())*(t>48?3:1))});
+   }
+   const levels=new Map();
+   let buys=0,sells=0;
+   for(const o of orders){
+     if(!levels.has(o.p))levels.set(o.p,[0,0]);
+     levels.get(o.p)[o.buy?0:1]+=o.qty;
+     if(o.buy)buys+=o.qty;
+   }
+   let best=null;
+   for(const p of [...levels.keys()].sort((x,y)=>x-y)){
+     const [buy,sell]=levels.get(p);
+     sells+=sell;
+     const matched=Math.min(buys,sells),balance=buys-sells;
+     if(!best||matched>best.matched||matched===best.matched&&Math.abs(balance)<Math.abs(best.balance))best={p,matched,balance};
+     buys-=buy;
+   }
+   return best;
+ });
+}
+function beginAuction(){
+ if(auction||Sim.trading(s)||s.done)return;
+ const prev=Sim.asset(s).bars[s.from+s.day][4];
+ $('toast').hidden=true;
+ auction={round:s,prev,rows:practiceBook(s),step:0,rate,part:fraction,order:null};
+ frame='分时';offset=0;focusIndex=null;bidReview=null;bidCursor=null;
+ document.querySelector('main').classList.add('bidding');
+ render();
+ if(!Sim.hasDay(s))prepareUpcoming(true);
+ auctionAction('bidPlay');
+}
+function bidQuote(){
+ const a=Sim.asset(s),i=s.from+s.day;
+ const name=s.cfg.mode===9?a.name:'匿名股票';
+ $('quote').innerHTML=`<div class="split"><span class="badge">${name}</span>
+ <b class="marketTime" id="bidTime"></b><button class="text" id="bidPlay" data-do="bidPlay">▶ 播放</button>
+ <button class="text" id="bidExit" data-do="bidExit">退出</button></div>
+ <div class="split quoteLine"><span class="num" id="bidNow"></span><span class="delta" id="bidChange"></span>
+ <span class="grow"></span><b id="bidStage"></b></div>
+ <div class="split ohlc"><span>模拟参考价</span><span>昨收 ${money(auction.prev)}</span>
+ <span>${s.cfg.mode===9?dateStr(a.bars[i+1][0]):'第 '+(s.day+1)+' 日'}</span></div>`;
+
+ paintAuction();
+}
+function bidControls(){
+ $('controls').innerHTML=`<div id="bidForm">
+  <div class="line rates"><span class="label">竞价倍速</span>${choices('bidRate',replayRates.map(x=>[x,x+'×']),auction.rate)}</div>
+  <div class="line"><span class="label">下单比例</span>${choices('bidPart',[[25,'1/4'],[50,'半仓'],[75,'3/4'],[100,'全仓']],auction.part)}</div>
+  <div class="line bidPriceLine"><label for="bidPrice">限价</label><input id="bidPrice" type="number" min="0.01" step="0.01" inputmode="decimal" value="${money(auction.prev)}">
+  <button class="text" data-do="bidCancel" id="bidCancel">撤单</button><button class="text" data-do="bidEnd">到 09:25 ›</button></div>
+  <small id="bidOrder" role="status"></small>
+  <div class="actions"><button data-do="bidBuy" class="buy">竞价买入</button><button data-do="bidSell" class="sell">竞价卖出</button><button data-do="bidPlay" id="bidToggle">播放</button></div>
+ </div>`;
+ $('bidPrice').onfocus=pauseAuction;
+ paintAuction();
+}
+function paintAuction(){
+ const {step,prev,order,rows,timer}=auction,locked=auctionLocked(),mark=rows[step].p;
+ $('bidTime').textContent='09:'+(15+Math.floor(step/6))+':'+(step%6)+'0';
+ $('bidStage').textContent=step<30?'可撤单':'不可撤单';
+
+ $('bidNow').textContent=money(mark);$('bidChange').textContent=pct(mark/prev-1);
+ $('bidNow').className='num '+tone(mark-prev);$('bidChange').className='delta '+tone(mark-prev);
+ bidLegend();plot();
+ $('bidExit').disabled=!!locked;
+ $('bidPlay').textContent=timer?'Ⅱ 暂停':'▶ 播放';
+ if(!$('bidForm'))return;
+ $('bidToggle').textContent=timer?'Ⅱ 暂停':'继续竞价';
+ $('bidCancel').disabled=!order||locked;
+ $('bidPrice').disabled=!!order;
+ for(const el of $('bidForm').querySelectorAll('[data-do=bidBuy],[data-do=bidSell],[data-do=bidPart]'))el.disabled=!!order;
+ $('bidOrder').textContent=order?(order.buy?'买入 ':'卖出 ')+order.qty+' 股 × '+money(order.p)+' 元 · 待撮合':auction.error||'09:20 起不可撤单 · 09:25 按历史开盘价撮合';
+}
+function settleAuction(){
+ const {order}=auction;
+ exitAuction();refresh();controls();
+ openDay('分时',false,{order});
+}
+function auctionAction(op,v){
+ const a=auction;
+ if(!a||s!==a.round)return;
+ const playing=!!a.timer;
+ if(op==='bidEnd')return settleAuction();
+ if(op==='bidExit'&&!auctionLocked()){exitAuction();frame='日K';render();return}
+ if(op==='bidPlay'||op==='bidRate'){
+   pauseAuction();
+   if(op==='bidRate')a.rate=v;
+   if(op==='bidPlay'?!playing:playing){
+     a.timer=setInterval(()=>{
+       if(auction!==a)return;
+       if(document.hidden||!$('overlay').hidden)return pauseAuction();
+       if(pressed)return;
+       if(a.step===59)return settleAuction();
+       a.step++;paintAuction();
+     },Math.max(12,1000/(3*a.rate)));
+   }
+ }else if(op==='bidPart'&&!a.order)a.part=v;
+ else if(op==='bidCancel'&&!auctionLocked()){a.order=null;a.error='已撤单'}
+ else if((op==='bidBuy'||op==='bidSell')&&!a.order){
+   const price=$('bidPrice');
+   const q=Sim.auctionQuote(s,op==='bidBuy',a.part,price.validity.valid?Math.round(+price.value*100):0);
+   if(q.qty)a.order=q;else a.error=q.reason;
+ }
+ if(['bidPart','bidRate'].includes(op))for(const el of $('bidForm').querySelectorAll('[data-do='+op+']')){
+   el.classList.toggle('selected',+el.dataset.v===v);el.setAttribute('aria-pressed',+el.dataset.v===v);
+ }
+ paintAuction();
+}
+</script>
+<script>'use strict';
+let sessionRequest=null,upcoming=null;
+const backgroundMisses=new Set();
 function stopUpcoming(){
- clearTimeout(warmTimer);warmTimer=null;
- upcoming?.controller.abort();
+ const job=upcoming;
  upcoming=null;
+ job?.controller.abort();
 }
-// Only look one session ahead during explicit minute playback. Keep the
-// ledger and the chart on the current day until the user opens the next.
-function prepareUpcoming(){
- if(frame!=='分时'||page!=='training'||s.cfg.prefetch===false||s.done||!Sim.trading(s)||s.day>=s.cfg.days||
-    s.cfg.intra&&!s.cfg.one||document.hidden||navigator.connection?.saveData||typeof Worker==='undefined')return;
- const round=s,k=s.stock,a=Sim.asset(s),idx=s.from+s.day+1,bar=a.bars[idx];
- if(!bar||a.breaks?.has(idx)||TICKS[k]?.[bar[0]]||!tapeParts(a,bar[0])||
-    bar[0]<=a.archiveEnd||idx>=a.bars.length-6||upcoming?.bar===bar&&upcoming.round===s)return;
- stopUpcoming();
+function upcomingBars(requested=false){
+ if(!s||s.done||page!=='training'||!requested&&(s.cfg.prefetch===false||navigator.connection?.saveData))return [];
+ const a=Sim.asset(s);
+ if(a.kind!=='股票'||s.cfg.intra&&!s.cfg.one)return [];
+ // A paused, unloaded position keeps its saved precision and valuation until
+ // explicitly resumed. Look ahead only from the next unopened session.
+ const start=s.from+s.day+1,end=s.from+Math.min(s.day+3,s.cfg.days);
+ return a.bars.slice(start,end+1).filter((b,i)=>!a.breaks?.has(start+i));
+}
+function prepareUpcoming(requested=false){
+ if(document.hidden||sessionRequest||page!=='training')return;
+ const bars=upcomingBars(requested);
+ if(upcoming&&(upcoming.round!==s||!bars.includes(upcoming.bar)))stopUpcoming();
+ updateReady();
+ if(upcoming||!bars.length||auto&&!Sim.trading(s))return;
+ const round=s,k=s.stock;
+ const bar=bars.find(b=>!TICKS[k]?.[b[0]]&&!backgroundMisses.has(b));
+ if(!bar)return;
  const controller=new AbortController();
- const job=upcoming={round,bar,controller,message:'正在准备次日分时…'};
+ const job=upcoming={round,bar,controller,message:'正在准备分时行情…'};
  const timeout=setTimeout(()=>controller.abort(),180000);
+ // Warm the nearest day first. Archive and recent feeds may satisfy the
+ // whole window in one request. Never fan out multiple large L2 jobs.
  job.ready=ensureDates(k,[bar],controller.signal,msg=>{
    job.message=msg;job.report?.(msg);
  }).catch(()=>{}).finally(()=>{
    clearTimeout(timeout);
-   if(upcoming===job){
-     upcoming=null;
-     if(s===round&&page==='training'&&frame==='分时'&&!Sim.trading(s))updateReady();
-   }
+   if(upcoming!==job)return;
+   upcoming=null;
+   if(!TICKS[k]?.[bar[0]])backgroundMisses.add(bar);
+   if(s===round)prepareUpcoming();
  });
+ updateReady();
 }
 function updateReady(){
  const label=$('sessionHint');
  if(!label)return;
- const bar=Sim.asset(s).bars[s.from+s.day+1];
- label.textContent=bar&&TICKS[s.stock]?.[bar[0]]?'次日分时已就绪':upcoming?'正在准备次日分时…':'';
+ const bars=upcomingBars(),count=bars.filter(b=>TICKS[s.stock]?.[b[0]]).length;
+ label.textContent=!bars.length?'':count===bars.length?'分时已备好 '+count+' 天':
+    upcoming?'分时准备中 · '+count+'/'+bars.length:count?'分时已备好 '+count+' 天':'';
 }
 function playSession(){
  if(!auto&&page==='training'&&!s.done&&Sim.trading(s)&&!Sim.pending(s)&&!document.hidden&&$('overlay').hidden)startAuto();
@@ -7872,7 +8155,6 @@ function resumeRound(){
 }
 function switchChart(next){
  const previous=frame;
- if(next!=='分时')stopUpcoming();
  stopAuto();
  if(!s.done){
    if(Sim.pending(s)&&['分时','五日','5分'].includes(next))return openDay(next);
@@ -7885,27 +8167,42 @@ function switchChart(next){
  }
  frame=next;offset=0;render();loadFrame();
 }
-function sessionFailure(resume){
+function sessionFailure(resume,bid){
+ if(bid){
+   frame='日K';render();
+   const info=document.createElement('p');
+   info.setAttribute('role','status');
+   info.textContent='分时行情暂不可用，进度和持仓未变。可重新点「分时」。';
+   $('controls').prepend(info);
+   return;
+ }
  modal(resume?'分时恢复未完成':'未进入次日分时','<p>该交易日暂时没有可核验的分时行情。当前进度、资金和持仓均未改变。</p><div class="sheetActions"><button class="secondary" data-do="close">返回</button><button class="primary" data-do="retryDay">重新查询</button></div>');
 }
 // A completed day can only advance to the following open. A saved mid-session
 // position must resume at its original time and resolution, without unlocking.
-async function openDay(next='分时'){
+async function openDay(next='分时',practice=s.cfg.auction!==false,bid=null){
  stopAuto();
  const resume=Sim.trading(s);
  if(s.done||!resume&&s.day>=s.cfg.days||sessionRequest)return;
  const round=s,k=s.stock,day=s.day+(resume?0:1),a=Sim.asset(s),bar=a.bars[s.from+day];
- if(!bar||a.breaks?.has(s.from+day))return sessionFailure(resume);
+ const withBid=!resume&&practice&&next==='分时'&&a.kind==='股票';
+ if(!bar||a.breaks?.has(s.from+day))return sessionFailure(resume,bid||withBid);
+ if(withBid)return beginAuction();
  const exact=Sim.usesMinute(s,day);
  const preferMinute=exact||!resume&&!s.cfg.intra&&a.kind==='股票';
  if(!Sim.hasDay(s,day)||preferMinute&&!TICKS[k]?.[bar[0]]){
    const job=upcoming?.round===round&&upcoming.bar===bar?upcoming:null;
    // The open button takes over the existing request, including cancellation.
-   if(job){upcoming=null;updateReady()}
+   if(job){upcoming=null;updateReady()}else stopUpcoming();
    const controller=sessionRequest=job?.controller??new AbortController();
    const timer=setTimeout(()=>controller.abort(),180000);
    const daily=!resume&&!s.cfg.intra;
-   modal(resume?'恢复盘中进度':'进入次日分时','<p id="sessionStatus" role="status">正在查询盘中行情…</p><progress hidden id="sessionProgress" max="100" aria-label="分时行情进度"></progress><div class="sheetActions"><button class="secondary" data-do="close">取消</button>'+(daily?'<button class="secondary" data-do="dailyNext">日 K 直接下一日</button>':'')+'</div>');
+   const waiting='<p id="sessionStatus" role="status">正在查询盘中行情…</p><progress hidden id="sessionProgress" max="100" aria-label="分时行情进度"></progress><div class="sheetActions"><button class="secondary" data-do="close">取消</button>'+(daily?'<button class="secondary" data-do="dailyNext">日 K 直接下一日</button>' :'')+'</div>';
+   if(bid){
+     controller.inline=true;
+     document.querySelector('.market').inert=true;
+     $('controls').innerHTML=waiting;
+   }else modal(resume?'恢复盘中进度':'进入次日分时',waiting);
    const label=$('sessionStatus');
    const progress=msg=>{
      const ratio=msg.match(/(\d+)%$/);
@@ -7926,11 +8223,13 @@ async function openDay(next='分时'){
    if(sessionRequest!==controller||s!==round||page!=='training'||!label.isConnected)return;
    closeSheet();
  }
- if(!Sim.hasDay(s,day))return sessionFailure(resume);
- const event=resume?{msg:''}:Sim.openDay(s,preferMinute&&!!TICKS[k]?.[bar[0]]);
- if(!event)return sessionFailure(resume);
+ if(!Sim.hasDay(s,day))return sessionFailure(resume,bid);
+ const fine=preferMinute&&!!TICKS[k]?.[bar[0]];
+ const event=resume?{msg:''}:Sim.openDay(s,fine,bid?.order);
+ if(!event)return sessionFailure(resume,bid);
  frame=next;offset=0;
  if(event.msg)toast(event.msg);
+ else if(bid?.order&&!event.fill)toast('未成交 · '+event.reason);
  else if(preferMinute&&!Sim.usesMinute(s))toast('本日仅有 5 分钟行情，按真实采样价走盘');
  if(s.done)return finish();
  save();render();
@@ -7988,12 +8287,12 @@ function stopAuto(){
  if(sweep!==1){sweep=1;plot()}
  if(running){
    if($('auto'))$('auto').textContent='▶ 播放';
-   if(page==='training'&&!s.done){controls();save()}
+   if(page==='training'&&!s.done){controls();save();prepareUpcoming()}
  }
 }
 // Keep the tapped element and its displayed quote stable until iOS delivers the click.
 document.addEventListener('pointerdown',e=>{
- if(auto&&e.target.closest('button'))pressed=true;
+ if((auto||auction?.timer)&&e.target.closest('button'))pressed=true;
 },true);
 for(const event of ['pointerup','pointercancel'])document.addEventListener(event,()=>{
  if(pressed)setTimeout(()=>{pressed=false},50);
@@ -8031,7 +8330,6 @@ function startAuto(skip=0){
  stopAuto();pressed=false;
  auto={skip,target:skip?Math.min(240,Sim.minute(s)+5*skip):null,next:0};
  auto.next=performance.now()+(skip?60:interval());
- if(skip)prepareUpcoming();else scheduleUpcoming();
  showQuote();controls();
  animation=requestAnimationFrame(tick);
 }
@@ -8056,6 +8354,7 @@ function updateQuote(html){
  }else root.innerHTML=html;
 }
 function showQuote(){
+ if(auction)return bidQuote();
  const stock=Sim.asset(s),bars=stock.bars,i=s.from+s.day,idx=focusIndex??viewLast;
  const waiting=Sim.pending(s);
  const b=focusIndex==null?waiting?bars[i-1]:Sim.bar(s):chartBars[idx],prev=focusIndex==null?bars[i-(waiting?2:1)]?.[4]??b[1]:chartBars[idx-1]?.[4]??b[1],delta=b[4]-prev;
@@ -8068,13 +8367,15 @@ function showQuote(){
  <div class="line quoteLine"><span class="num ${tone(delta)}">${money(b[4])}</span><span class="delta ${tone(delta)}">${delta>0?'+':''}${money(delta)} &nbsp;${pct(delta/prev)}</span><div class="grow"></div>
  <div class="progress"><b>${s.slot!=null?'第 '+s.day:'剩 '+(s.cfg.days-s.day)}</b><span class="muted"> / ${s.cfg.days} 日</span><div class="track"><div style="width:${100*(s.day-(s.slot!=null?1-s.slot/48:0))/s.cfg.days}%"></div></div></div></div>
  <div class="ohlc split">${['开','高','低',Sim.trading(s)&&!waiting?'现':'收'].map((n,j)=>`<span class="${tone(b[j+1]-prev)}"><em>${n}</em>${money(b[j+1])}</span>`).join('')}<span><em>换</em>${b[6]!=null?b[6].toFixed(2)+'%':'—'}</span></div>`);
+ if(bidReview)return bidLegend();
  $('ma').innerHTML=!chartBars.length?'暂无盘中样本':['分时','五日'].includes(frame)?' <span class="blue">价格 · '+(frame==='分时'&&minuteChart(s)?1:5)+' 分钟采样</span><span style="color:#c98500">量加权均线</span>':periods.map((n,j)=>`<span style="color:${maColors[j]}">MA${n} ${idx+1<n?'—':money(average(chartBars,idx,n))}</span>`).join('');
 }
 function refresh(){
- focusIndex=null;chartBars=aggregate(s,frame);
- $('missing').hidden=!!chartBars.length;$('plot').hidden=!chartBars.length;
+ focusIndex=null;bidCursor=null;chartBars=auction?[]:aggregate(s,frame);
+ $('missing').hidden=!!auction||!!chartBars.length;$('plot').hidden=!auction&&!chartBars.length;
  $('missing').innerHTML=(frame==='五日'?'该区间不足五个完整分时交易日':'这一天没有完整的分时行情')+'<br><button class="text" data-do="frame" data-v="2">返回日 K</button>';
  if(!$('timeframes').querySelector('[data-v="'+frames.indexOf(frame)+'"].selected'))$('timeframes').innerHTML=choices('frame',frames.map((f,i)=>[i,f]),frames.indexOf(frame));
+ showOpening();
  plot();showQuote();
  const fixed=['分时','五日'].includes(frame);
  $('tools').innerHTML=`<button data-do="left" ${fixed||viewLast+1<=counts[zoom]?'disabled':''}>‹ 前移</button><button data-do="right" ${!offset?'disabled':''}>最新 ›</button>
@@ -8094,6 +8395,7 @@ function choices(type,values,chosen){
   return `<div class="chooser">${values.map(([v,text])=>`<button data-do="${type}" data-v="${v}" class="${v===chosen?'selected':''}" aria-pressed="${v===chosen}">${text}</button>`).join('')}</div>`;
 }
 function controls(){
+ if(auction)return bidControls();
  if(s.done){$('controls').innerHTML='<div class="sheetActions"><button class="secondary" data-do="review" style="margin:0">本局复盘</button><button class="primary" data-do="new" style="margin:0">再来一局</button></div>';return}
  const live=Sim.trading(s),night=s.cfg.overnight&&!live;
  const intraframe=intradayChart(),paused=live&&!intraframe;
@@ -8117,7 +8419,7 @@ function controls(){
  const quick=paused?`<div class="pace entry"><span>已暂停 · ${Sim.time(s.slot)}</span>${today}<button data-do="frame" data-v="0">继续分时 ${icon('right')}</button></div>`:live?`<div class="line rates" role="group" aria-label="播放倍速"><span class="label">播放倍速</span>${choices('playRate',replayRates.map(n=>[n,n+'×']),rate)}</div><div class="pace">
    ${Sim.lot(s)===1?'<span>T+0</span>':'<button class="settle" data-do="settlement" title="切换本局交易规则">'+rule+'</button>'}
    ${[3,6,48].map(n=>`<button data-do="skip" data-v="${n}" class="${auto?.skip===n?'running':''}">${n===48?'到收盘':'» '+n*5+' 分'}</button>`).join('')}</div>`:
-   frame==='分时'&&!last?'<small id="sessionHint" role="status"></small>':'';
+   !last&&['分时','日K'].includes(frame)?'<small id="sessionHint" role="status"></small>':'';
  if(auto&&live&&$('controls').querySelector('.step')?.textContent==='Ⅱ 暂停'&&$('controls').querySelector('.pace:not(.entry)')){
    const root=$('controls');
    const settle=root.querySelector('.settle');
@@ -8132,7 +8434,7 @@ function controls(){
  $('controls').innerHTML=`${quick}<div class="line"><span class="label">${night?'隔夜比例':'下单比例'}</span>${choices('fraction',[[25,'1/4'],[50,'半仓'],[75,'3/4'],[100,'全仓']],fraction)}</div>
  <div class="actions">${button(true)}${button(false)}
  ${stepButton}</div>`;
- if(frame==='分时'&&!live)updateReady();
+ if(!live)updateReady();
 }
 function render(){
  document.querySelector('main').classList.toggle('realtime',!s.done&&Sim.trading(s));
@@ -8144,14 +8446,19 @@ function render(){
  controls();
  $('trades').innerHTML=`<div class="split"><h3>交易记录 · ${s.trades.length}</h3><button class="text" data-do="rules">交易规则 ${icon('right')}</button></div>${tradeList(s)}`;
  $('trades').scrollTop=0;
+ if(!Sim.trading(s)||s.slot===0||!upcoming)prepareUpcoming();
 }
 function modal(title,html,back=false){
+  if(sessionRequest?.inline)closeSheet();
+  pauseAuction();
   stopAuto();$('sheet').innerHTML=`<div class="line">${back?'<button data-do="history" aria-label="返回历史">'+icon('back')+'</button>':''}<h2>${title}</h2><div class="grow"></div><button class="circle" data-do="close" aria-label="关闭">${icon('close')}</button></div>`+html;
   $('overlay').hidden=false;$('sheet').scrollTop=0;document.body.style.overflow='hidden';
   document.querySelector('.shell').inert=true;
 }
 function closeSheet(){
+ const inline=sessionRequest?.inline;
  sessionRequest?.abort();sessionRequest=null;
+ if(inline){document.querySelector('.market').inert=false;if(page==='training')controls()}
  launchController?.abort();
  if(draft?.mode===9)queries.get(draft.pick)?.abort();
  reviewRequest?.abort();reviewRequest=null;
@@ -8200,13 +8507,13 @@ async function selectReviewDay(){
 }
 function plotReview(){
  const r=reviewing,j=Number($('replayDay')?.value??-1);
+ if(j>=0&&Sim.hasDay(r,j)&&Sim.asset(r).kind==='股票')$('reviewState').textContent=openingText(r,j);
  if(j<0)draw($('replay'),r,r.day+16,null,true);
  else if(Sim.hasDay(r,j))draw($('replay'),{...r,day:j,slot:j===r.day?r.slot:48},49,null,'minute');
 }
 function finish(){
- stopUpcoming();
  if(expanded){expanded=false;document.querySelector('.market').classList.remove('expanded')}
- stopAuto();s.done=true;s.time=Date.now();s.summary=Sim.stats(s);db.history.unshift(s);db.history=db.history.slice(0,100);save();render();review(s)
+ stopAuto();stopUpcoming();s.done=true;s.time=Date.now();s.summary=Sim.stats(s);db.history.unshift(s);db.history=db.history.slice(0,100);save();render();review(s)
 }
 function canOpen(){
  return s&&!s.done&&!Sim.trading(s)&&s.day<s.cfg.days&&Sim.hasDay(s);
@@ -8246,7 +8553,8 @@ function order(open){
  else{sweep=1;save();render();toast(t.at+' · '+(t.buy?'买入':'卖出')+t.qty+' × '+money(t.p)+' 元')}
 }
 function rules(){
- modal('交易与统计口径',`<h3>盲测与分时</h3><p>日 K 点「下一日」直接到下一个交易日收盘。盘中切回日 K 后，「今日收盘」只走完当天，「下一日」依次结算今天和下个交易日。两者均按每日收盘价检查止盈止损，不读取分时。点「分时」才从下个交易日 09:30 自动走盘。盘中切到其他图表会暂停，切回分时从当前时刻继续。按最后已揭示的分钟价或 5 分钟收盘价成交。分时播放 1× 每秒走一个采样点，可随时切换 4×、10× 或 30×。点击 » 15 分、» 30 分或到收盘可连续快进，买卖和调整比例时保持播放，点暂停可定格价格下单。11:30 后跳过午休，下一笔为 13:01 或 13:05。到收盘后可进入次日。分时播放时可提前准备下一交易日，切回日 K 停止预取。分时按所选精度连线，五日图按 5 分钟汇总。1 分钟模式的盘中高低与 5 分图由已知分钟价格计算，只有分钟采样的历史区间也按此方式汇总 5 分图，收盘后日线使用完整行情。橙线为当日按成交量加权的收盘均价。拖动读数，点画线后点图添加水平线。周月 K 仅聚合已揭示行情。</p>
+ modal('交易与统计口径',`<h3>盲测与分时</h3><p>日 K 点「下一日」直接到下一个交易日收盘。盘中切回日 K 后，「今日收盘」只走完当天，「下一日」依次结算今天和下个交易日。两者均按每日收盘价检查止盈止损，无需等待分时。股票分时默认从下一交易日 09:15 开始，09:30 自动走盘。盘中切到其他图表会暂停，切回分时从当前时刻继续。按最后已揭示的分钟价或 5 分钟收盘价成交。分时播放 1× 每秒走一个采样点，可随时切换 4×、10× 或 30×。点击 » 15 分、» 30 分或到收盘可连续快进，买卖和调整比例时保持播放，点暂停可定格价格下单。11:30 后跳过午休，下一笔为 13:01 或 13:05。到收盘后可进入次日。从进入日 K 开始，默认提前准备之后三个交易日的分时。可在开局设置中关闭。分时按所选精度连线，五日图按 5 分钟汇总。1 分钟模式的盘中高低与 5 分图由已知分钟价格计算，只有分钟采样的历史区间也按此方式汇总 5 分图，收盘后日线使用完整行情。橙线为当日按成交量加权的收盘均价。拖动读数，点画线后点图添加水平线。周月 K 仅聚合已揭示行情。</p>
+ <h3>开盘竞价</h3><p>分时左侧显示模拟参考价。上排量柱为未匹配量，下排为匹配量，红色表示买方剩余，绿色表示卖方剩余。蓝线和量柱采用前一日数据模拟，1× 每秒推进 30 秒。09:20 前可撤单，09:25 按历史开盘价模拟撮合一笔限价单，自动收起左侧竞价区并进入分时，按委托价确定股数，不排队、不部分成交，未成交委托失效。逐笔源可单列开盘前成交量，其他来源仅展示开盘采样量或标明缺失。</p>
  <h3>成交与风险</h3><p>股票、ETF 每手 100 份，默认 T+1。用隔夜底仓做 T，今日买入的仓位次日解锁。盘中点「T+1 底仓」可切换本局 T+0 练习，当日新仓也能卖出。指数和期货按每点 1 元模拟，支持当日平仓。买入占可用额度，卖出占可卖数量。逐日模式默认按收盘价成交，隔夜模式点单即推进到次日，按开盘价重新算数量并尝试成交。</p>
  <p>开启涨跌停限制时，按前收盘和板块阈值近似判断。ST 按目录中的当前名称标记，历史状态可能不同。分时训练在开盘及每个已揭示的采样点检查止盈止损，逐日训练按收盘价检查。杠杆为简化额度，未计利息、队列、滑点和分红，权益可为负。行情来自联网查询，仅供练习。</p>
  <h3>复盘指标</h3><p>仓位达到 80% 记为重仓。持仓率与重仓率按隔夜日数占比计算。开仓胜率按空仓到清仓的完整交易及期末市值结算，盈亏比为盈利平仓均额除以亏损平仓均额的绝对值。最大回撤取已推进时点权益相对历史高点的最大跌幅。</p>
@@ -8257,7 +8565,15 @@ document.addEventListener('click',e=>{
  if(e.target===$('overlay'))closeSheet();
  if(!b||b.disabled)return;
  const op=b.dataset.do,v=+b.dataset.v;
+ if(op?.startsWith('bid'))return auctionAction(op,v);
+ if(auction&&op==='frame'){
+   if(v===0)return;
+   if(auctionLocked())return toast('已过撤单时间，撮合后可切换');
+   exitAuction();frame='日K';render();
+ }
+ if(auction&&['auto','next','buy','sell','openDay'].includes(op))return;
  switch(op){
+ case 'showBid':toggleBidReview();break;
  case 'training':loadRecord(s,resumeRound);break;
  case 'home':case 'challenge':case 'profile':case 'patterns':route(op);break;
  case 'mode':setup(v);break;
@@ -8300,8 +8616,8 @@ document.addEventListener('click',e=>{
  case 'confirmRetry':{
    const r=db.history[retryIndex];
    if(!r.day)return toast('此局未推进，无法对比');
-   s=db.round=Sim.start(r.stock,r.from,{...r.cfg,days:r.day,lastSlot:r.slot??48});if(s.cfg.intra)Sim.openDay(s);s.target=recordStats(r).roi;s.startDate=MARKET[r.stock].bars[r.from][0];
-   fraction=50;zoom=1;frame=s.cfg.intra?'分时':'日K';offset=0;marks=[];save();route('training');playSession();break;
+   s=db.round=Sim.start(r.stock,r.from,{...r.cfg,days:r.day,lastSlot:r.slot??48});const bidStart=s.cfg.intra&&s.cfg.auction!==false&&Sim.asset(s).kind==='股票';if(s.cfg.intra&&!bidStart)Sim.openDay(s);s.target=recordStats(r).roi;s.startDate=MARKET[r.stock].bars[r.from][0];
+   fraction=50;zoom=1;frame=s.cfg.intra&&!bidStart?'分时':'日K';offset=0;marks=[];save();route('training');if(bidStart)openDay();else playSession();break;
  }
  case 'frame':switchChart(frames[v]);break;
  case 'retryDay':closeSheet();openDay();break;
@@ -8350,10 +8666,17 @@ document.addEventListener('click',e=>{
 });
 function inspect(e){
  if(!locate)return;
- const index=locate(e.clientX-$('plot').getBoundingClientRect().left);
+ const px=e.clientX-$('plot').getBoundingClientRect().left;
+ if(bidReview){
+   bidCursor=px<locate.bidWidth?Math.min(59,Math.max(0,Math.floor(px/locate.bidWidth*60))):null;
+   if(bidCursor!=null){focusIndex=null;bidLegend();plot();return}
+   bidLegend();plot();
+ }
+ const index=locate(px);
  if(index!==focusIndex){focusIndex=index;showQuote();plot()}
 }
 $('plot').onpointerdown=e=>{
+ if(auction)return;
  stopAuto();
  if(drawing){const p=toPrice(e.clientY-$('plot').getBoundingClientRect().top);if(p>0)marks.push(p);drawing=false;refresh();return}
  $('plot').setPointerCapture(e.pointerId);inspect(e)
@@ -8365,8 +8688,8 @@ window.addEventListener('resize',()=>{
  if(reviewing&&$('replay'))plotReview();
 });
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeSheet()});
-function suspend(){stopUpcoming();pressed=false;if(sessionRequest)closeSheet();if(page==='training'){stopAuto();save()}}
-document.addEventListener('visibilitychange',()=>{if(document.hidden)suspend()});
+function suspend(){pauseAuction();stopUpcoming();pressed=false;if(sessionRequest)closeSheet();if(page==='training'){stopAuto();save()}}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)suspend();else if(page==='training')prepareUpcoming()});
 window.addEventListener('pagehide',suspend);
 try{indexedDB.deleteDatabase('CandleLab-Minutes-v1')}catch{}
 route('home');
