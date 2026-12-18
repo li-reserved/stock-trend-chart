@@ -306,8 +306,12 @@ footer a{color:var(--blue);text-decoration:none}
 #replayForm fieldset{min-width:0;border:0;padding:0;margin:0}
 #replayStatus:empty,#replayForm #formError:empty{display:none}
 #replayStatus button{padding:4px}
+
+#toast{max-width:94vw;white-space:normal;text-align:center;width:max-content}
+@media(max-width:759px){.shell:has(main.realtime:not([hidden]))~#toast{top:calc(5px + env(safe-area-inset-top));bottom:auto;padding:8px 14px;font-size:13px}}
+.pace .settle{color:#27426b;background:#edf2fa;font-weight:600}
 </style>
-<script type="text/plain" id="notices">逐日 3.6  ·  Data and third-party software notices
+<script type="text/plain" id="notices">逐日 3.7  ·  Data and third-party software notices
 
 A-share symbol directory, 2026-12-17. Code, name, search initials and coverage only.
 https://vip.stock.finance.sina.com.cn/mkt/#hs_a
@@ -592,7 +596,7 @@ SOFTWARE.</script></head>
 <section class="panel" id="trades"></section>
 </aside>
 </main>
-<footer><a href="../">返回市场工作台</a>　·　逐日 3.6　·　仅供模拟练习</footer>
+<footer><a href="../">返回市场工作台</a>　·　逐日 3.7　·　仅供模拟练习</footer>
 </div>
 <div id="overlay" hidden><section id="sheet" role="dialog" aria-modal="true"></section></div>
 <div id="toast" role="status" hidden></div>
@@ -6227,7 +6231,10 @@ function intraday(k,b,number){
  }
  // Slots remain in five-minute units for saved rounds. Minute steps use integer minutes / 5.
  const asset=s=>MARKET[s.stock];
- const stride=s=>s.cfg.one?1:5;
+ // A daily round can enter selected sessions at minute resolution without
+ // changing how earlier fills are replayed or how the round is scored.
+ const usesMinute=(s,i=s.day)=>!!s.cfg.one||!!s.minuteDays?.includes(i);
+ const stride=s=>usesMinute(s)?1:5;
  const minute=s=>Math.round(s.slot*5);
  const cache=new Map();
  function points(k,b,day){
@@ -6246,7 +6253,7 @@ function intraday(k,b,number){
  const trading=s=>Number.isFinite(s.slot)&&s.slot>=0&&s.slot<48;
  const hasDay=(s,i=s.day+1)=>{
    const d=asset(s).bars[s.from+i]?.[0];
-   return s.cfg.one?!!TICKS[s.stock]?.[d]:hasBars(s.stock,d);
+   return usesMinute(s,i)?!!TICKS[s.stock]?.[d]:hasBars(s.stock,d);
  };
  function time(slot){
    const t=570+Math.round(slot*5)+(slot>24?90:0);
@@ -6258,7 +6265,7 @@ function intraday(k,b,number){
    if(!trading(s))return b;
    const [date,open]=b;
    const partial=[date,open,open,open,open,0];
-   const rows=s.cfg.one?points(s.stock,b,s.day).slice(0,minute(s)+1):intraday(s.stock,b,s.day).slice(0,s.slot);
+   const rows=usesMinute(s)?points(s.stock,b,s.day).slice(0,minute(s)+1):intraday(s.stock,b,s.day).slice(0,s.slot);
    for(const row of rows){
      partial[2]=Math.max(partial[2],row[2]);
      partial[3]=Math.min(partial[3],row[3]);
@@ -6338,8 +6345,17 @@ function intraday(k,b,number){
    if(end||equity(s)<=0)s.done=true;
    return msg;
  }
- function openDay(s){
+ function setSettlement(s,t0){
+   if(s.done||!trading(s)||lot(s)===1)return;
+   s.cfg.t0=t0;
+   // Under T+1, intraday sales consume carried shares before today's buys.
+   const bought=s.trades.reduce((n,t)=>n+(t.day===s.day&&t.opening?t.qty:0),0);
+   s.locked=t0?0:Math.min(Math.abs(s.shares),bought);
+ }
+ function openDay(s,fine=usesMinute(s,s.day+1)){
    if(s.done||trading(s)||s.day>=s.cfg.days||!hasDay(s))return false;
+   if(fine&&!TICKS[s.stock]?.[asset(s).bars[s.from+s.day+1][0]])return false;
+   if(fine&&!usesMinute(s,s.day+1))(s.minuteDays??=[]).push(s.day+1);
    s.day++;s.slot=0;s.locked=0;
    return {msg:evaluate(s)};
  }
@@ -6391,7 +6407,7 @@ function intraday(k,b,number){
      ratio:neg.length&&pos.length?-avg(pos)/avg(neg):null,
      win:sells.length?pos.length/sells.length:null,fees:s.trades.reduce((v,t)=>v+t.fee,0)};
  }
- return {points,grouped,hasBars,minute,stride,trading,hasDay,openDay,step,time,intraday,side,start,asset,price,bar,equity,quote,trade,next,stats,available,limit,lot};
+ return {usesMinute,setSettlement,points,grouped,hasBars,minute,stride,trading,hasDay,openDay,step,time,intraday,side,start,asset,price,bar,equity,quote,trade,next,stats,available,limit,lot};
 })();
 if(typeof module!=='undefined')module.exports=Sim;
 </script>
@@ -6407,7 +6423,7 @@ function average(bars,i,n){
 }
 const intraday=Sim.intraday;
 function minuteChart(s){
- return s.cfg.one||!s.cfg.intra&&!Sim.trading(s)&&!!TICKS[s.stock]?.[Sim.asset(s).bars[s.from+s.day][0]];
+ return Sim.usesMinute(s)||!s.cfg.intra&&!Sim.trading(s)&&!!TICKS[s.stock]?.[Sim.asset(s).bars[s.from+s.day][0]];
 }
 function aggregate(s,f){
  const raw=Sim.asset(s).bars.slice(0,s.from+s.day+1);
@@ -6434,14 +6450,14 @@ function aggregate(s,f){
  }
  const lists=days.map((b,i)=>{
    const day=s.day-days.length+1+i;
-   if(s.cfg.one&&day>0){
+   if(Sim.usesMinute(s,day)&&day>0){
      return Sim.grouped(s.stock,b,day,day===s.day&&Sim.trading(s)?Sim.minute(s):240);
    }
    return intraday(s.stock,b,day);
  });
  if((s.slot!==0&&!lists.at(-1).length)||f==='五日'&&lists.slice(0,-1).some(a=>!a.length))return [];
  if(f==='5分')while(lists.slice(0,-1).some(a=>!a.length))lists.shift();
- if(!s.cfg.one&&Sim.trading(s))lists[lists.length-1]=lists.at(-1).slice(0,s.slot);
+ if(!Sim.usesMinute(s)&&Sim.trading(s))lists[lists.length-1]=lists.at(-1).slice(0,s.slot);
  if(f==='5分'){
    if(s.slot===0){const [date,o]=raw.at(-1);lists.at(-1).push([date,o,o,o,o,0,null,s.day,'09:30'])}
    return lists.flat();
@@ -6667,7 +6683,7 @@ function setup(mode=0,keep=false,live=false){
  const y=keep?$('sheet').scrollTop:0;
  if(!keep){
    const old=db.cfg;
-   draft={...defaults,...old,mode,pick:assets.includes(old.pick)?old.pick:assets.find(k=>MARKET[k].id==='sh600036'),at:0,short:false,full:false,board:'全部',era:'全部',intra:live&&mode!==7,days:live?db.liveDays||5:db.dailyDays||Math.max(10,old.intra?60:old.days||60),t0:live&&!!db.liveT0};
+   draft={...defaults,...old,mode,pick:assets.includes(old.pick)?old.pick:assets.find(k=>MARKET[k].id==='sh600036'),at:0,short:false,full:false,board:'全部',era:'全部',intra:live&&mode!==7,days:live?db.liveDays||5:db.dailyDays||Math.max(10,old.intra?60:old.days||60),t0:!!db.liveT0};
    draft.year=0;
    draft.one=draft.intra&&(mode===0||mode===9)&&db.liveOne!==false;
    if(draft.intra){draft.overnight=false;draft.jump=false;if(mode===9&&MARKET[draft.pick].kind==='期货')draft.pick=assets.find(k=>MARKET[k].id==='sh600036')}
@@ -6681,12 +6697,12 @@ function setup(mode=0,keep=false,live=false){
  const picks=m===9?[...new Set([draft.pick,...db.watch.slice(0,10),...db.history.slice(0,6).map(r=>r.stock),...assets.filter(k=>MARKET[k].kind!=='股票'),...assets.slice(0,12)])].filter(k=>assets.includes(k)):[];
  const coverage=a.kind!=='股票'?a.kind:a.board+' · '+(a.archiveStart?'分钟归档 '+dateStr(a.archiveStart).slice(0,7)+' 至 '+dateStr(a.archiveEnd).slice(0,7):'暂无早期归档，可查近期行情');
  const tip=['随机选取标的，联网查询行情，隐藏名称与日期。','以近期首次收盘涨停为起点。','20 日均线上行，收盘回落至均线附近。','从至少连续两个交易日收盘涨停处开始。','从 60 日跌幅超过 15% 的弱势区间开始。','从收盘突破此前 20 日最高价处开始。','按指数点位模拟，1 点对应 1 元。','按主力连续价格模拟，可选做多或做空。每点 1 元，不含真实合约乘数、保证金及换月成本。','按 ETF 收盘价训练，模拟 T+1。','沪深北 '+stockCount+' 只 A 股，其中 '+archiveCount+' 只匹配到早期分钟归档。可用日期以联网校验为准。'][m];
- modal(modeTitle({cfg:draft}),`<p>${draft.intra&&m===0?'从 09:30 开盘开始，按已揭示的价格下单。快进时可随时暂停或下单，自动跳过午休。':tip}</p>
+ modal(modeTitle({cfg:draft}),`<p>${draft.intra&&m===0?'从 09:30 自动走盘，按已揭示的价格下单。可随时暂停或变速，自动跳过午休。':tip}</p>
  ${futures?'':`<div class="execution">${choices('execution',[[0,'逐日交易'],[1,'分时交易']],+draft.intra)}</div>`}
  <div class="form">
  ${supportsOne?'<label>分时精度</label>'+choices('precision',[[1,'1 分钟'],[5,'5 分钟']],draft.one?1:5)+(m===9?'':onePanel):''}
  ${draft.intra&&m===0?'<button type="button" class="text" data-do="onlinePick">联网查询指定股票的历史分钟线 ›</button>':''}
- ${draft.intra?toggle('t0','T+0 练习 · 当日买入可当日卖出')+'<p>关闭时，股票和 ETF 按 T+1 模拟，盘中仅能卖出隔夜仓位。只匹配有完整分时的交易日。</p>':''}
+ ${!futures?toggle('t0','T+0 练习 · 当日买入可当日卖出')+'<p>关闭时，股票和 ETF 按 T+1 模拟，盘中仅能卖出隔夜仓位。切到分时，自动从下一交易日开盘走盘。</p>':''}
  ${m===9?`<label for="stockSearch">搜索标的</label><input type="search" id="stockSearch" placeholder="股票名称、代码或拼音首字母" autocomplete="off"><div id="stockHits" hidden></div><select data-key="pick" aria-label="当前标的与常用标的">${picks.map(k=>`<option value="${k}" ${k===draft.pick?'selected':''}>${MARKET[k].name} · ${MARKET[k].id.toUpperCase()}</option>`).join('')}</select>
  <small class="coverage">${coverage}。${a.kind==='股票'?'可用开盘日以在线校验结果为准。':''}</small>
  ${a.kind==='股票'&&draft.intra&&draft.one?'<button class="text" data-do="byDate">按指定日期查询分时回放 ›</button>':''}
@@ -6704,7 +6720,7 @@ function setup(mode=0,keep=false,live=false){
  ${m<6||m===9?toggle('skipST','剔除已标记 ST 区间')+toggle('limits','涨停禁买、跌停禁卖'):''}
  ${toggle('fees','模拟手续费')}${draft.fees?field('rate','双向佣金',0,2,'%',.001)+'<p>每笔最低 5 元，股票卖出另收 0.05%。</p>':''}
  ${field('leverage','模拟杠杆',1,5,' 倍')}
- ${toggle('split','分仓模式 · 可重复加仓')}${toggle('jump',draft.intra?'成交后自动推进一个采样点':'成交后自动推进一日')}${toggle('autoSell','期末自动平仓')}
+ ${toggle('split','分仓模式 · 可重复加仓')}${draft.intra?'':toggle('jump','日线成交后自动推进一日')}${toggle('autoSell','期末自动平仓')}
  ${toggle('stop',draft.intra?'每个采样点检查止盈止损':'按收盘价止盈止损')}${draft.stop?field('take','止盈',1,500,'%')+field('loss','止损',1,100,'%'):''}
  ${draft.intra?'':toggle('overnight','隔夜委托 · 下日开盘成交')}
  </div>
@@ -6727,10 +6743,14 @@ function newRound(list){
  const stock=draft.one?list[Math.floor(Math.random()*list.length)][0]:distinct[Math.floor(Math.random()*distinct.length)];
  const dates=list.filter(x=>x[0]===stock);
  const [k,i]=dates[Math.floor(Math.random()*dates.length)];
- if(draft.intra){if(draft.mode===0){db.liveOne=draft.one;db.liveDays=draft.days}db.liveT0=draft.t0}else db.dailyDays=draft.days;
+ if(!draft.intra)db.dailyDays=draft.days;
+ else if(draft.mode===0){db.liveOne=draft.one;db.liveDays=draft.days}
+ if(!['期货','指数'].includes(MARKET[k].kind))db.liveT0=draft.t0;
  db.cfg={...draft};
  const cfg={...draft,funds:Math.round(draft.funds*draft.ratio/100)};
- db.round=s=Sim.start(k,i,cfg);s.startDate=MARKET[k].bars[i][0];if(cfg.intra)Sim.openDay(s);fraction=50;zoom=1;frame=cfg.intra?'分时':'日K';offset=0;marks=[];save();route('training');
+ db.round=s=Sim.start(k,i,cfg);s.startDate=MARKET[k].bars[i][0];const opened=cfg.intra&&Sim.openDay(s);
+ fraction=50;zoom=1;frame=cfg.intra?'分时':'日K';offset=0;marks=[];save();route('training');
+ if(opened&&!opened.msg)playSession();
 }
 document.addEventListener('input',e=>{
  const f=e.target,k=f.dataset.key;
@@ -6754,7 +6774,7 @@ function changeStock(k){
 }
 function execution(live){
  if(live===draft.intra)return;
- Object.assign(draft,{year:0,one:live&&(draft.mode===0||draft.mode===9)&&db.liveOne!==false,intra:live,t0:live&&!!db.liveT0,full:false,overnight:false,jump:false,at:0,days:live?db.liveDays||5:db.dailyDays||60,era:'全部'});
+ Object.assign(draft,{year:0,one:live&&(draft.mode===0||draft.mode===9)&&db.liveOne!==false,intra:live,full:false,overnight:false,jump:false,at:0,days:live?db.liveDays||5:db.dailyDays||60,era:'全部'});
  setup(null,true);
 }
 const tabs=[['home','训练','M3 10l9-8 9 8v11h-6v-7H9v7H3z'],['patterns','形态推演','M3 18l6-8 5 4 7-10M15 4h6v6'],['challenge','个人挑战','M7 3h10v7a5 5 0 0 1-10 0zM7 5H3q0 6 4 6m10-6h4q0 6-4 6m-5 4v6m-5 0h10'],['profile','我的','M8 7a4 4 0 1 0 8 0 4 4 0 1 0-8 0M4 21a8 7 0 1 1 16 0z']];
@@ -7426,10 +7446,10 @@ async function loadRecord(r,done){
      r.from=a.bars.indexOf(prior[r.from]);
    }
    if(r.from<1||!a.bars[r.from+r.day])throw Error('未找到原训练区间。');
-   if(r.cfg.intra||r.slot!=null||r.cfg.full||r.trades.some(t=>t.at&&t.at!=='15:00'&&t.at!=='09:30')){
+   if(r.cfg.intra||r.slot!=null||r.minuteDays?.length||r.cfg.full||r.trades.some(t=>t.at&&t.at!=='15:00'&&t.at!=='09:30')){
      await loadRecent(k);
      const required=r.cfg.intra||r.cfg.full?Array.from({length:r.done?r.day:r.cfg.days},(_,i)=>i+1):
-       [...r.trades.filter(t=>t.at&&t.at!=='15:00'&&t.at!=='09:30').map(t=>t.day),...(r.slot!=null?[r.day]:[])];
+       [...new Set([...(r.minuteDays||[]),...r.trades.filter(t=>t.at&&t.at!=='15:00'&&t.at!=='09:30').map(t=>t.day),...(r.slot!=null?[r.day]:[])])];
      const missing=()=>required.some(i=>!Sim.hasDay(r,i));
      if(missing()){
        const c=new AbortController(),timer=setTimeout(()=>c.abort(),180000*Math.max(1,required.length));
@@ -7541,11 +7561,11 @@ function replaySetup(code,date){
    <div id="stockHits" hidden></div>
    <div class="split"><label for="replayDate">开盘日期</label><button type="button" class="text" data-do="recentDay">最近可用</button></div>
    <input type="date" id="replayDate" aria-label="开盘日期">
-   <small class="coverage">日期留空从最近可用区间开始。指定日期从当天 09:30 回放，逐分钟揭示行情。</small>
+   <small class="coverage">日期留空从最近可用区间开始。指定日期从当天 09:30 回放，自动逐分钟走盘。</small>
    <label>回放长度</label>${choices('replayDays',[1,2,3,5].map(n=>[n,n+' 日']),draft.days)}
    ${toggle('skipST','剔除已标记 ST 的股票')}
    ${toggle('t0','T+0 练习 · 当日买入可当日卖出')}
-   <small class="coverage">关闭时按 T+1 练习。可在播放中切换倍速，点买入或卖出即暂停。</small>
+   <small class="coverage">关闭时按 T+1 练习。播放时可变速、买卖，点暂停可定格下单。</small>
    </fieldset>
    <div id="replayStatus" role="status"></div>
    <div id="formError" role="alert" class="up"></div>
@@ -7634,6 +7654,74 @@ async function runReplay(form){
      if(!stop())$('sheet').scrollTop=99999;
    }
  }
+}
+</script>
+<script>'use strict';
+// A finished daily candle is public information. Only the next unseen session
+// can be opened for trading. Switching charts mid-session never rewinds it.
+let sessionRequest=null;
+function playSession(){
+ if(!auto&&page==='training'&&!s.done&&Sim.trading(s)&&!document.hidden&&$('overlay').hidden)startAuto();
+}
+function switchChart(next){
+ const previous=frame;
+ stopAuto();
+ if(next==='分时'&&!s.done){
+   if(Sim.trading(s)){
+     frame=next;offset=0;render();playSession();return;
+   }
+   if(previous!==next&&Sim.asset(s).kind!=='期货')return openDay();
+ }
+ frame=next;offset=0;refresh();controls();loadFrame();
+}
+function sessionFailure(){
+ modal('未进入次日分时','<p>下一交易日暂时没有可核验的分时行情。当前进度、资金和持仓均未改变。</p><div class="sheetActions"><button class="secondary" data-do="close">返回</button><button class="primary" data-do="retryDay">重新查询</button></div>');
+}
+async function openDay(){
+ stopAuto();
+ if(s.done||Sim.trading(s)||s.day>=s.cfg.days||sessionRequest)return;
+ const round=s,k=s.stock,day=s.day+1,a=Sim.asset(s),bar=a.bars[s.from+day];
+ if(!bar||a.breaks?.has(s.from+day))return sessionFailure();
+ // Respect a deliberately selected five-minute training session. In daily
+ // practice, look for minute data even when five-minute candles are cached.
+ const preferMinute=s.cfg.one||!s.cfg.intra&&a.kind==='股票';
+ if(!Sim.hasDay(s)||preferMinute&&!TICKS[k]?.[bar[0]]){
+   const controller=sessionRequest=new AbortController();
+   const timer=setTimeout(()=>controller.abort(),180000);
+   modal('进入次日分时','<p id="sessionStatus" role="status">正在查询下一交易日的盘中行情…</p><button class="secondary" data-do="close">取消</button>');
+   const label=$('sessionStatus');
+   const valid=()=>sessionRequest===controller&&s===round&&s.day+1===day&&page==='training'&&label.isConnected&&!$('overlay').hidden;
+   try{
+     await loadRecent(k);
+     if(valid()&&!controller.signal.aborted)await ensureDates(k,[bar],controller.signal,msg=>{
+       label.textContent=round.cfg.mode===9?msg:'正在核对下一交易日的盘中行情…';
+     });
+   }catch{
+     // A verified five-minute feed remains usable when the minute source fails.
+   }finally{
+     clearTimeout(timer);
+     const active=valid();
+     if(sessionRequest===controller)sessionRequest=null;
+     controller.abort();
+     if(!active)return;
+   }
+   closeSheet();
+ }
+ if(!Sim.hasDay(s))return sessionFailure();
+ const event=Sim.openDay(s,preferMinute&&!!TICKS[k]?.[bar[0]]);
+ if(!event)return sessionFailure();
+ frame='分时';offset=0;
+ if(event.msg)toast(event.msg);
+ else if(preferMinute&&!Sim.usesMinute(s))toast('本日仅有 5 分钟行情，按真实采样价走盘');
+ if(s.done)return finish();
+ save();render();
+ if(!event.msg)playSession();
+}
+function toggleSettlement(){
+ if(!Sim.trading(s)||s.done||Sim.lot(s)===1)return;
+ Sim.setSettlement(s,!s.cfg.t0);
+ save();controls();
+ toast(s.cfg.t0?'本局 T+0 练习 · 当日买入可卖出':'本局 T+1 · 仅隔夜底仓可卖出');
 }
 </script>
 <script>'use strict';
@@ -7762,7 +7850,7 @@ function refresh(){
  focusIndex=null;chartBars=aggregate(s,frame);
  $('missing').hidden=!!chartBars.length;$('plot').hidden=!chartBars.length;
  $('missing').innerHTML=(frame==='五日'?'该区间不足五个完整分时交易日':'这一天没有完整的分时行情')+'<br><button class="text" data-do="frame" data-v="2">返回日 K</button>';
- $('timeframes').innerHTML=choices('frame',frames.map((f,i)=>[i,f]),frames.indexOf(frame));
+ if(!$('timeframes').querySelector('[data-v="'+frames.indexOf(frame)+'"].selected'))$('timeframes').innerHTML=choices('frame',frames.map((f,i)=>[i,f]),frames.indexOf(frame));
  plot();showQuote();
  const fixed=['分时','五日'].includes(frame);
  $('tools').innerHTML=`<button data-do="left" ${fixed||viewLast+1<=counts[zoom]?'disabled':''}>‹ 前移</button><button data-do="right" ${!offset?'disabled':''}>最新 ›</button>
@@ -7790,14 +7878,17 @@ function controls(){
    return `<button data-do="${open?'buy':'sell'}" class="${q.buy?'buy':'sell'} ${q.qty?'':'locked'}">${s.cfg.short?open?'开空':'平空':open?'买入':'卖出'}<small>${q.qty?(night?'约 ':'')+q.qty+(Sim.asset(s).kind==='股票'?' 股':' 份'):q.reason}</small></button>`
  };
  const intraframe=['分时','五日','5分'].includes(frame);
+ const rule=s.cfg.t0?'T+0 练习 ⇄':'T+1 底仓 ⇄';
  const quick=live?`<div class="line rates" role="group" aria-label="播放倍速"><span class="label">播放倍速</span>${choices('playRate',replayRates.map(n=>[n,n+'×']),rate)}</div><div class="pace">
-   <span>${s.cfg.t0||Sim.lot(s)===1?'T+0':'T+1'} · ${Sim.time(s.slot)}</span>
+   ${Sim.lot(s)===1?'<span>T+0</span>':'<button class="settle" data-do="settlement" title="切换本局交易规则">'+rule+'</button>'}
    ${[3,6,48].map(n=>`<button data-do="skip" data-v="${n}" class="${auto?.skip===n?'running':''}">${n===48?'到收盘':'» '+n*5+' 分'}</button>`).join('')}</div>`:
    openNext&&!night&&!s.cfg.intra?`<div class="pace entry"><span>当前 15:00 · 已收盘</span><button data-do="openDay">进入次日分时 ${icon('right')}</button></div>`:'';
- const forward=auto?'Ⅱ 暂停':live? (Sim.minute(s)+Sim.stride(s)===240?'到收盘':'+'+Sim.stride(s)+' 分钟') : openNext&&(s.cfg.intra||intraframe)&&!night?'次日开盘':s.day+1===s.cfg.days?'下一日结算':'下一日';
+ const nextSession=frame==='分时'||openNext&&(s.cfg.intra||intraframe)&&!night;
+ const forward=auto?'Ⅱ 暂停':live?'继续走盘':nextSession?'次日开盘':s.day+1===s.cfg.days?'下一日结算':'下一日';
  if(auto&&live&&$('controls').querySelector('.step')?.textContent==='Ⅱ 暂停'&&$('controls').querySelector('.pace:not(.entry)')){
    const root=$('controls');
-   root.querySelector('.pace span').textContent=(s.cfg.t0||Sim.lot(s)===1?'T+0':'T+1')+' · '+Sim.time(s.slot);
+   const settle=root.querySelector('.settle');
+   if(settle&&settle.textContent!==rule)settle.textContent=rule;
    for(const open of [true,false]){
      const item=root.querySelector(open?'[data-do=buy]':'[data-do=sell]');
      const tmp=document.createElement('div');tmp.innerHTML=button(open);
@@ -7826,6 +7917,7 @@ function modal(title,html,back=false){
   document.querySelector('.shell').inert=true;
 }
 function closeSheet(){
+ sessionRequest?.abort();sessionRequest=null;
  replayController?.abort();
   $('overlay').hidden=true;document.body.style.overflow='';document.querySelector('.shell').inert=false;reviewing=null;
 }
@@ -7867,23 +7959,15 @@ function finish(){
 function canOpen(){
  return s&&!s.done&&!Sim.trading(s)&&s.day<s.cfg.days&&Sim.hasDay(s);
 }
-function openDay(){
- stopAuto();
- if(!canOpen())return toast('下一交易日没有完整分时');
- const event=Sim.openDay(s);
- frame='分时';offset=0;
- if(event.msg)toast(event.msg);
- if(s.done)finish();else{save();render()}
-}
 function advance(order=null){
  if(s.done)return;
  const live=Sim.trading(s);
- if(!live&&!order&&!s.cfg.overnight&&canOpen()&&(s.cfg.intra||['分时','五日','5分'].includes(frame)))return openDay();
+ if(!live&&!order&&(frame==='分时'||!s.cfg.overnight&&canOpen()&&(s.cfg.intra||['五日','5分'].includes(frame))))return openDay();
  offset=0;
  const ms=auto?interval():240;
  const log=live?Sim.step(s):Sim.next(s,order);
  if(log||live&&(s.slot===48||auto?.target!=null&&Sim.minute(s)>=auto.target))stopAuto();
- if(log)toast(log);else $('toast').hidden=true;
+ if(log)toast(log);else if(!live)$('toast').hidden=true;
  if(s.done)return finish();
  if(live&&!log)animateStep(ms);
  if(!auto||!live||Sim.minute(s)%10===0)save();
@@ -7891,20 +7975,26 @@ function advance(order=null){
  if(!auto&&sweep<1&&!animation)animation=requestAnimationFrame(tick);
 }
 function order(open){
- stopAuto();
+ // While the pointer is down the playback clock is held at the displayed
+ // quote. Preserve the user's playing/paused state after the fill.
+ const live=Sim.trading(s);
+ if(!live)stopAuto();
  if(s.cfg.split===false&&open&&s.shares)return toast('单仓模式，平仓后才可重新开仓');
  if(s.cfg.overnight&&!Sim.trading(s)){
    if(!open&&!s.shares)return toast('暂无持仓');
    return advance({open,pct:fraction});
  }
  const t=Sim.trade(s,open,fraction);
- if(!t)return toast(Sim.quote(s,open,fraction).reason+'，无法成交');
- if(s.cfg.jump)advance();
- else{save();render();toast(t.at+' · '+(t.buy?'买入':'卖出')+t.qty+' × '+money(t.p)+' 元')}
+ if(!t){
+   const why=Sim.quote(s,open,fraction).reason;
+   return toast(live&&why==='T+1 锁定'?'今日新仓锁定，可点「T+1 底仓」切换 T+0 练习':why+'，无法成交');
+ }
+ if(s.cfg.jump&&!live)advance();
+ else{sweep=1;save();render();toast(t.at+' · '+(t.buy?'买入':'卖出')+t.qty+' × '+money(t.p)+' 元')}
 }
 function rules(){
- modal('交易与统计口径',`<h3>盲测与分时</h3><p>分时交易从 09:30 开盘价起步。按最后已揭示的分钟价或 5 分钟收盘价成交。分时播放 1× 每秒走一个采样点，可随时切换 4×、10× 或 30×。点击 » 15 分、» 30 分或到收盘可连续快进，按暂停或下单即停。11:30 后跳过午休，下一笔为 13:01 或 13:05。切换图表不改变成交时刻。到收盘后可进入次日。分时按所选精度连线，五日图按 5 分钟汇总。1 分钟模式的盘中高低与 5 分图由已知分钟价格计算，只有分钟采样的历史区间也按此方式汇总 5 分图，收盘后日线使用完整行情。橙线为当日按成交量加权的收盘均价。拖动读数，点画线后点图添加水平线。周月 K 仅聚合已揭示行情。</p>
- <h3>成交与风险</h3><p>股票、ETF 每手 100 份，默认 T+1。可开启 T+0 练习，当日新仓也能卖出。指数和期货按每点 1 元模拟，支持当日平仓。买入占可用额度，卖出占可卖数量。逐日模式默认按收盘价成交，隔夜模式点单即推进到次日，按开盘价重新算数量并尝试成交。</p>
+ modal('交易与统计口径',`<h3>盲测与分时</h3><p>从日 K 切到分时，自动从下个交易日 09:30 开始走盘。盘中切到其他图表会暂停，切回分时从当前时刻继续。按最后已揭示的分钟价或 5 分钟收盘价成交。分时播放 1× 每秒走一个采样点，可随时切换 4×、10× 或 30×。点击 » 15 分、» 30 分或到收盘可连续快进，买卖和调整比例时保持播放，点暂停可定格价格下单。11:30 后跳过午休，下一笔为 13:01 或 13:05。到收盘后可进入次日。分时按所选精度连线，五日图按 5 分钟汇总。1 分钟模式的盘中高低与 5 分图由已知分钟价格计算，只有分钟采样的历史区间也按此方式汇总 5 分图，收盘后日线使用完整行情。橙线为当日按成交量加权的收盘均价。拖动读数，点画线后点图添加水平线。周月 K 仅聚合已揭示行情。</p>
+ <h3>成交与风险</h3><p>股票、ETF 每手 100 份，默认 T+1。用隔夜底仓做 T，今日买入的仓位次日解锁。盘中点「T+1 底仓」可切换本局 T+0 练习，当日新仓也能卖出。指数和期货按每点 1 元模拟，支持当日平仓。买入占可用额度，卖出占可卖数量。逐日模式默认按收盘价成交，隔夜模式点单即推进到次日，按开盘价重新算数量并尝试成交。</p>
  <p>开启涨跌停限制时，按前收盘和板块阈值近似判断。ST 按目录中的当前名称标记，历史状态可能不同。分时训练在开盘及每个已揭示的采样点检查止盈止损，逐日训练按收盘价检查。杠杆为简化额度，未计利息、队列、滑点和分红，权益可为负。行情来自联网查询，仅供练习。</p>
  <h3>复盘指标</h3><p>仓位达到 80% 记为重仓。持仓率与重仓率按隔夜日数占比计算。开仓胜率按空仓到清仓的完整交易及期末市值结算，盈亏比为盈利平仓均额除以亏损平仓均额的绝对值。最大回撤取已推进时点权益相对历史高点的最大跌幅。</p>
  <button class="primary" data-do="close">知道了</button>`);
@@ -7956,9 +8046,11 @@ document.addEventListener('click',e=>{
    const r=db.history[retryIndex];
    if(!r.day)return toast('此局未推进，无法对比');
    s=db.round=Sim.start(r.stock,r.from,{...r.cfg,days:r.day,lastSlot:r.slot??48});if(s.cfg.intra)Sim.openDay(s);s.target=recordStats(r).roi;s.startDate=MARKET[r.stock].bars[r.from][0];
-   fraction=50;zoom=1;frame=s.cfg.intra?'分时':'日K';offset=0;marks=[];save();route('training');break;
+   fraction=50;zoom=1;frame=s.cfg.intra?'分时':'日K';offset=0;marks=[];save();route('training');playSession();break;
  }
- case 'frame':stopAuto();frame=frames[v];offset=0;refresh();controls();loadFrame();break;
+ case 'frame':switchChart(frames[v]);break;
+ case 'retryDay':closeSheet();openDay();break;
+ case 'settlement':toggleSettlement();break;
  case 'in':case 'out':zoom+=op==='in'?1:-1;refresh();break;
  case 'left':offset+=Math.ceil(counts[zoom]/2);refresh();break;
  case 'right':offset=0;refresh();break;
@@ -7966,8 +8058,14 @@ document.addEventListener('click',e=>{
  case 'draw':drawing=!drawing;stopAuto();refresh();if(drawing)toast('轻触目标价位添加水平线');break;
  case 'clear':marks=[];drawing=false;refresh();break;
  case 'expand':expanded=!expanded;document.querySelector('.market').classList.toggle('expanded',expanded);refresh();break;
- case 'fraction':stopAuto();fraction=v;controls();break;
- case 'auto':startAuto();break;
+ case 'fraction':
+   if(!Sim.trading(s))stopAuto();
+   fraction=v;
+   for(const el of b.parentElement.children){
+     el.classList.toggle('selected',el===b);el.setAttribute('aria-pressed',String(el===b));
+   }
+   controls();break;
+ case 'auto':if(!auto&&frame==='分时'&&!Sim.trading(s))openDay();else startAuto();break;
  case 'playRate':
    if(!replayRates.includes(v))break;
    rate=db.playRate=v;
@@ -7979,7 +8077,7 @@ document.addEventListener('click',e=>{
    showQuote();save();break;
  case 'speed':speed=speed===150?1200:speed/2;if(auto)auto.next=performance.now()+interval();showQuote();break;
  case 'buy':case 'sell':order(op==='buy');break;
- case 'next':{const playing=!!auto;stopAuto();if(!playing)advance();break}
+ case 'next':if(auto)stopAuto();else if(Sim.trading(s))playSession();else advance();break;
  case 'finish':modal('结束本局？','<p>以当前已揭示价格计算持仓市值，保存成绩并揭晓标的。结算后无法继续本局。</p><div class="sheetActions"><button data-do="close" class="secondary">继续训练</button><button data-do="confirm" class="primary">结算并复盘</button></div>');break;
  case 'confirm':if(!s.done)finish();break;
  case 'random':target=assets[(assets.indexOf(target)+1+Math.floor(Math.random()*(assets.length-1)))%assets.length];shift=0;manual=null;loadPatterns();break;
@@ -8012,7 +8110,7 @@ window.addEventListener('resize',()=>{
  if(reviewing&&$('replay'))plotReview();
 });
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeSheet()});
-function suspend(){pressed=false;if(page==='training'){stopAuto();save()}}
+function suspend(){pressed=false;if(sessionRequest)closeSheet();if(page==='training'){stopAuto();save()}}
 document.addEventListener('visibilitychange',()=>{if(document.hidden)suspend()});
 window.addEventListener('pagehide',suspend);
 try{indexedDB.deleteDatabase('CandleLab-Minutes-v1')}catch{}
