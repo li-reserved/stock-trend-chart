@@ -285,8 +285,29 @@ header #title{white-space:nowrap}
 #page:not([hidden])~footer{display:block;padding:0 0 calc(78px + env(safe-area-inset-bottom));margin-top:0}
 footer a{color:var(--blue);text-decoration:none}
 @media(min-width:920px){#page:not([hidden])~footer{padding:24px 0 0}}
+.replayEntry{width:100%;background:linear-gradient(110deg,#244cda,#4679ff);color:white;display:flex;text-align:left;padding:15px;gap:12px;border-radius:16px;margin-bottom:10px;align-items:center}
+.replayEntry svg:first-child{width:30px;height:30px}
+.replayEntry span{flex:1;font-size:17px;font-weight:650}
+.replayEntry small{display:block;font-size:12px;font-weight:400;margin-top:4px;color:#e7f0ff}
+.replayEntry b{font-size:12px;background:#ffffff24;border-radius:12px;padding:4px 8px}
+.replayEntry svg:last-child{width:16px}
+.rates{margin-bottom:7px}.rates button{min-height:30px}
+.speedNow{font-size:13px;color:var(--blue);font-weight:600}
+#replayDate{width:100%;min-width:0;min-height:42px}
+#replayForm{grid-template-columns:minmax(0,1fr);margin-top:14px}
+#replayForm small{line-height:1.6}
+#replayStatus{font-size:13px;color:#536888}
+#replayForm .chooser button{padding-inline:4px}
+#replayForm .launch{margin-top:0}
+@media(max-width:759px){
+ .realtime:has(.rates) .market:not(.expanded) #chart{height:clamp(160px,calc(100dvh - 605px - env(safe-area-inset-top) - env(safe-area-inset-bottom)),440px)}
+}
+@media(max-width:365px){.replayEntry{gap:7px;padding:12px}.replayEntry small{font-size:10px}}
+#replayForm fieldset{min-width:0;border:0;padding:0;margin:0}
+#replayStatus:empty,#replayForm #formError:empty{display:none}
+#replayStatus button{padding:4px}
 </style>
-<script type="text/plain" id="notices">逐日 3.5  ·  Data and third-party software notices
+<script type="text/plain" id="notices">逐日 3.6  ·  Data and third-party software notices
 
 A-share symbol directory, 2026-12-17. Code, name, search initials and coverage only.
 https://vip.stock.finance.sina.com.cn/mkt/#hs_a
@@ -294,6 +315,13 @@ https://www.szse.cn/market/product/stock/list/index.html
 https://www.cninfo.com.cn/new/data/szse_stock.json
 Daily and recent quotes on demand from Tencent Finance and Sina Finance.
 No minute quote files are distributed with the application.
+
+Additional online sources for date-specific replays
+https://li-reserved.github.io/stock-trend-chart/ (limit review and market cases)
+https://huggingface.co/datasets/phields/a-share-l2-trades
+Revision 3495da9917aecd97531b7badf2c6bae423015dcb. Dataset license listed as Other.
+File sizes only in this build. On demand, regular-session trades are aggregated
+in memory to minute closes and volumes. Data subject to provider terms.
 
 Historical minute data derived from neigezhu / China A-Share Equities 1-Minute OHLCV
 https://huggingface.co/datasets/neigezhu/china-a-share-1min-ohlcv
@@ -564,7 +592,7 @@ SOFTWARE.</script></head>
 <section class="panel" id="trades"></section>
 </aside>
 </main>
-<footer><a href="../">返回市场工作台</a>　·　逐日 3.5　·　仅供模拟练习</footer>
+<footer><a href="../">返回市场工作台</a>　·　逐日 3.6　·　仅供模拟练习</footer>
 </div>
 <div id="overlay" hidden><section id="sheet" role="dialog" aria-modal="true"></section></div>
 <div id="toast" role="status" hidden></div>
@@ -6378,6 +6406,9 @@ function average(bars,i,n){
  return sum/Math.min(n,i+1);
 }
 const intraday=Sim.intraday;
+function minuteChart(s){
+ return s.cfg.one||!s.cfg.intra&&!Sim.trading(s)&&!!TICKS[s.stock]?.[Sim.asset(s).bars[s.from+s.day][0]];
+}
 function aggregate(s,f){
  const raw=Sim.asset(s).bars.slice(0,s.from+s.day+1);
  if(Sim.trading(s))raw[raw.length-1]=Sim.bar(s);
@@ -6396,7 +6427,7 @@ function aggregate(s,f){
  }
  const n=f==='五日'?5:f==='5分'?3:1,days=raw.slice(-n);
  if(f==='五日'&&raw.length<6)return [];
- const fine=s.cfg.one&&f==='分时';
+ const fine=f==='分时'&&minuteChart(s);
  if(fine){
    const rows=Sim.points(s.stock,days.at(-1),s.day);
    return Sim.trading(s)?rows.slice(0,Sim.minute(s)+1):rows;
@@ -6449,7 +6480,7 @@ function draw(canvas,s,requested,focus=null,review=false,progress=1){
    tail[4]=prev[4]+(tail[4]-prev[4])*progress;tail[5]*=progress;
    series[series.length-1]=tail;
  }
- const right=w-(bars[last][4]>=1e6?59:48),slots=linear?(f==='五日'?245:s.cfg.one?241:49):count,dx=(right-3)/slots,x=i=>2+(i-first+.5-(moving&&i===last?1-progress:0))*dx;
+ const right=w-(bars[last][4]>=1e6?59:48),slots=linear?(f==='五日'?245:minuteChart(s)?241:49):count,dx=(right-3)/slots,x=i=>2+(i-first+.5-(moving&&i===last?1-progress:0))*dx;
  const osc=!review&&!linear&&indicator!=='关闭',top=10,bottom=Math.round(h*(osc?.55:.7))-4,floor=Math.round(h*(osc?.765:1))-18;
  const avgs=linear?[]:periods.map(n=>series.map((b,j)=>average(bars,j+first,n)));
  const low=Math.min(...series.map(b=>b[3]),...avgs.flat()),high=Math.max(...series.map(b=>b[2]),...avgs.flat());
@@ -6537,7 +6568,7 @@ const modes=[
 ];
 const assets=MARKET.map((a,k)=>k).filter(k=>!MARKET[k].legacy);
 const defaults={funds:1e7,days:60,mode:0,board:'全部',era:'全部',fees:false,rate:.025,ratio:100,limits:true,skipST:true,leverage:1,take:30,loss:5,full:false,split:true,autoSell:false,jump:false,overnight:false,stop:false};
-const modeTitle=r=>r.cfg.intra&&r.cfg.mode===0?'分时交易':modes[r.cfg.mode||0][0];
+const modeTitle=r=>r.cfg.mode===9&&r.cfg.intra&&r.cfg.one?'分时回放':r.cfg.intra&&r.cfg.mode===0?'分时交易':modes[r.cfg.mode||0][0];
 const stockCount=assets.filter(k=>MARKET[k].kind==='股票').length;
 const minuteCounts=MARKET.map((_,k)=>Object.keys(TICKS[k]||{}).length);
 const archiveStocks=()=>assets.filter(k=>minuteCounts[k]>5);
@@ -6557,7 +6588,7 @@ function searchMarkets(text){
  return matches.sort((a,b)=>a[1]-b[1]).map(([k])=>k);
 }
 function searchRows(text,action){
- const matches=searchMarkets(text);
+ const matches=searchMarkets(text).filter(k=>action!=='replayStock'||MARKET[k].kind==='股票');
  return matches.slice(0,30).map(k=>{
    const a=MARKET[k],hint=a.kind!=='股票'?a.kind:a.board+' · '+(a.archiveStart?'历史 1 分':'查近期');
    return `<button type="button" class="row" data-do="${action}" data-v="${k}"><span>${a.name}<small>${a.id.toUpperCase()}</small></span><small>${hint}</small></button>`;
@@ -6658,6 +6689,7 @@ function setup(mode=0,keep=false,live=false){
  ${draft.intra?toggle('t0','T+0 练习 · 当日买入可当日卖出')+'<p>关闭时，股票和 ETF 按 T+1 模拟，盘中仅能卖出隔夜仓位。只匹配有完整分时的交易日。</p>':''}
  ${m===9?`<label for="stockSearch">搜索标的</label><input type="search" id="stockSearch" placeholder="股票名称、代码或拼音首字母" autocomplete="off"><div id="stockHits" hidden></div><select data-key="pick" aria-label="当前标的与常用标的">${picks.map(k=>`<option value="${k}" ${k===draft.pick?'selected':''}>${MARKET[k].name} · ${MARKET[k].id.toUpperCase()}</option>`).join('')}</select>
  <small class="coverage">${coverage}。${a.kind==='股票'?'可用开盘日以在线校验结果为准。':''}</small>
+ ${a.kind==='股票'&&draft.intra&&draft.one?'<button class="text" data-do="byDate">按指定日期查询分时回放 ›</button>':''}
  ${onlinePanel(draft.pick)}
  ${onePanel}
  <label>${draft.intra?'首个开盘日':'开局日期'}<select data-key="at"><option value="0">随机交易日</option>${startDates(a,draft).reverse().map(b=>`<option value="${b[0]}" ${draft.at===b[0]?'selected':''}>${dateStr(b[0])}</option>`).join('')}</select></label>`:''}
@@ -6755,7 +6787,7 @@ function dashboard(){
    $('page').innerHTML=`<section class="hero"><h2>Lv.${level} · ${['初学者','观察者','练习者','研究者','实战派'][Math.min(4,level-1)]}</h2><p>再完成 ${5-n%5} 局升级 · 统计最近 100 局</p>${stats}</section><h3>专项表现</h3><section class="panel">${modes.map(([title],k)=>{
      const a=list.filter(x=>(x.r.cfg.mode||0)===k);
      return `<button class="row" data-do="mode" data-v="${k}"><b>${title}</b><small class="grow">${a.length} 局</small>${a.length?'胜率 '+percent(a.filter(x=>x.t.roi>0).length/a.length):'去练习'}${icon('right')}</button>`
-   }).join('')}</section><h3>联网行情</h3><div class="panel"><b>${assets.length} 个标的 · 按需查询</b><p>目录更新于 ${directoryDate}，含沪深北 ${stockCount} 只 A 股，其中 ${archiveCount} 只匹配到历史分钟文件。历史归档截至 2026-08-06，另有近期分时。两者之间可能缺少部分交易日。<br>本次已核验 ${minuteTotal().toLocaleString('en-US')} 个股票交易日。其中 ${archiveStocks().length} 只提供超过 5 日的历史样本。仅供训练，已结束的记录保留最近 100 局。</p><button class="text" data-do="rules">规则与统计口径</button></div>`;return
+   }).join('')}</section><h3>联网行情</h3><div class="panel"><b>${assets.length} 个标的 · 按需查询</b><p>目录更新于 ${directoryDate}，含沪深北 ${stockCount} 只 A 股，其中 ${archiveCount} 只匹配到历史分钟文件。早期归档截至 2026-08-06。分时回放可按日期查询 2026-08-06 至 12-17 的沪深逐笔成交，另有工作台样本及近期分时。可用日期以实际核验为准。<br>本次已核验 ${minuteTotal().toLocaleString('en-US')} 个股票交易日。其中 ${archiveStocks().length} 只提供超过 5 日的历史样本。仅供训练，已结束的记录保留最近 100 局。</p><button class="text" data-do="rules">规则与统计口径</button></div>`;return
  }
  if(sort==='收益')list.sort((a,b)=>b.t.roi-a.t.roi);
  if(sort==='回撤')list.sort((a,b)=>a.t.draw-b.t.draw);
@@ -6764,7 +6796,8 @@ function dashboard(){
  <div class="split"><b>Lv.${level} &nbsp; 个人训练</b><button data-do="challenge">个人榜 ${icon('right')}</button></div>${stats}</section>
  <div class="split"><h3>选择训练 <small class="poolCount">${stockCount} 只 A 股</small></h3><button class="text" data-do="mode" data-v="9">${icon('tune')}指定训练</button></div>
  ${resume}
- <section class="tiles"><button data-do="live" class="tile liveTile">${symbol('M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18M12 6v6l4 2')}<span>分时交易<small>历史分钟，盘中买卖</small></span></button>${modes.slice(0,9).map(([title,desc,path],i)=>`<button data-do="mode" data-v="${i}" class="tile t${i}">${symbol(path)}<span>${title}<small>${desc}</small></span>${i?'':icon('right')}</button>`).join('')}</section></div>
+ <button class="replayEntry" data-do="replay">${symbol('M3 18l5-8 4 4 5-10 4 5M3 21h18')}<span>分时回放<small>选股选日 · 1 分钟历史行情</small></span><b>1× – 30×</b>${icon('right')}</button>
+ <section class="tiles"><button data-do="live" class="tile liveTile">${symbol('M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18M12 6v6l4 2')}<span>分时盲测<small>随机行情，盘中买卖</small></span></button>${modes.slice(0,9).map(([title,desc,path],i)=>`<button data-do="mode" data-v="${i}" class="tile t${i}">${symbol(path)}<span>${title}<small>${desc}</small></span>${i?'':icon('right')}</button>`).join('')}</section></div>
  <div><div class="split"><h3>训练记录 · ${items.length}</h3><button class="text" data-do="stars">${starOnly?'★ 已收藏':'☆ 收藏'}</button><button class="text" data-do="sort">${sort==='回撤'?'回撤最低':sort==='收益'?'收益最高':'最新优先'} ⇅</button></div>
  ${historyCards(items)||`<section class="panel guidance">${starOnly?'还未收藏训练记录。':'<b>从一局分时交易开始</b><p>连续快进，随时暂停下单。结算后可按交易日回看分时买卖点。</p><button class="text" data-do="patterns">探索历史相似走势 →</button>'}</section>`}</div></div>`;
 }
@@ -6871,6 +6904,187 @@ function editor(){
 }
 </script>
 <script>(()=>{var Qe=["BOOLEAN","INT32","INT64","INT96","FLOAT","DOUBLE","BYTE_ARRAY","FIXED_LEN_BYTE_ARRAY"],z=["PLAIN","GROUP_VAR_INT","PLAIN_DICTIONARY","RLE","BIT_PACKED","DELTA_BINARY_PACKED","DELTA_LENGTH_BYTE_ARRAY","DELTA_BYTE_ARRAY","RLE_DICTIONARY","BYTE_STREAM_SPLIT","ALP"],Bt=["REQUIRED","OPTIONAL","REPEATED"],Tt=["UTF8","MAP","MAP_KEY_VALUE","LIST","ENUM","DECIMAL","DATE","TIME_MILLIS","TIME_MICROS","TIMESTAMP_MILLIS","TIMESTAMP_MICROS","UINT_8","UINT_16","UINT_32","UINT_64","INT_8","INT_16","INT_32","INT_64","JSON","BSON","INTERVAL"],Rt=["UNCOMPRESSED","SNAPPY","GZIP","LZO","BROTLI","LZ4","ZSTD","LZ4_RAW"],Me=["DATA_PAGE","INDEX_PAGE","DICTIONARY_PAGE","DATA_PAGE_V2"],St=["UNORDERED","ASCENDING","DESCENDING"],Ot=["SPHERICAL","VINCENTY","THOMAS","ANDOYER","KARNEY"];function Fe(e){let t=De(e);if(t.type===1)return{type:"Point",coordinates:et(e,t)};if(t.type===2)return{type:"LineString",coordinates:tt(e,t)};if(t.type===3)return{type:"Polygon",coordinates:Pt(e,t)};if(t.type===4){let n=[];for(let r=0;r<t.count;r++)n.push(et(e,De(e)));return{type:"MultiPoint",coordinates:n}}else if(t.type===5){let n=[];for(let r=0;r<t.count;r++)n.push(tt(e,De(e)));return{type:"MultiLineString",coordinates:n}}else if(t.type===6){let n=[];for(let r=0;r<t.count;r++)n.push(Pt(e,De(e)));return{type:"MultiPolygon",coordinates:n}}else if(t.type===7){let n=[];for(let r=0;r<t.count;r++)n.push(Fe(e));return{type:"GeometryCollection",geometries:n}}else throw new Error(`Unsupported geometry type: ${t.type}`)}function De(e){let{view:t}=e,n=t.getUint8(e.offset++)===1,r=t.getUint32(e.offset,n);e.offset+=4;let i=r%1e3,o=Math.floor(r/1e3),f=0;i>1&&i<=7&&(f=t.getUint32(e.offset,n),e.offset+=4);let s=2;return o&&s++,o===3&&s++,{littleEndian:n,type:i,dim:s,count:f}}function et(e,t){let n=[];for(let r=0;r<t.dim;r++){let i=e.view.getFloat64(e.offset,t.littleEndian);e.offset+=8,n.push(i)}return n}function tt(e,t){let n=[];for(let r=0;r<t.count;r++)n.push(et(e,t));return n}function Pt(e,t){let{view:n}=e,r=[];for(let i=0;i<t.count;i++){let o=n.getUint32(e.offset,t.littleEndian);e.offset+=4,r.push(tt(e,{...t,count:o}))}return r}var Mn=new TextDecoder("utf-8",{ignoreBOM:!0}),Dn=new TextDecoder;function Nt(e,t){let n=e/t;return e%t<0n?n-1n:n}var V={timestampFromMilliseconds(e){return new Date(Number(e))},timestampFromMicroseconds(e){return new Date(Number(Nt(e,1000n)))},timestampFromNanoseconds(e){return new Date(Number(Nt(e,1000000n)))},dateFromDays(e){return new Date(e*864e5)},stringFromBytes(e){return e&&Mn.decode(e)},jsonFromBytes(e){return e&&JSON.parse(Dn.decode(e))},geometryFromBytes(e){return e&&Fe({view:new DataView(e.buffer,e.byteOffset,e.byteLength),offset:0})},geographyFromBytes(e){return e&&Fe({view:new DataView(e.buffer,e.byteOffset,e.byteLength),offset:0})},uuidFromBytes(e){if(!e)return;let t=Array.from(e,n=>n.toString(16).padStart(2,"0")).join("");return t.slice(0,8)+"-"+t.slice(8,12)+"-"+t.slice(12,16)+"-"+t.slice(16,20)+"-"+t.slice(20,32)}};function nt(e,t,n,r){if(t&&n.endsWith("_DICTIONARY")){let i=e;e instanceof Uint8Array&&!(t instanceof Uint8Array)&&(i=new t.constructor(e.length));for(let o=0;o<e.length;o++)i[o]=t[e[o]];return i}else return rt(e,r)}function rt(e,t){let{element:n,parsers:r,utf8:i=!0,schemaPath:o}=t,{type:f,converted_type:s,logical_type:c}=n,l=n.repetition_type!=="REQUIRED";if(f==="BYTE_ARRAY"&&n.name==="inline"&&o?.at(-2)?.element.logical_type?.type==="FILE"||o?.some(a=>a.element.logical_type?.type==="VARIANT")&&f==="BYTE_ARRAY"&&s!=="UTF8"&&c?.type!=="STRING")return e;if(s==="DECIMAL"||c?.type==="DECIMAL"){let a=ve(n),p=10**a,d=new Array(e.length);for(let m=0;m<d.length;m++)e[m]instanceof Uint8Array?d[m]=a>308?Ae(e[m])*10**-a:Ae(e[m])/p:d[m]=Number(e[m])/p;return d}if(!s&&f==="INT96")return Array.from(e).map(a=>r.timestampFromNanoseconds(Fn(a)));if(s==="DATE"||c?.type==="DATE")return Array.from(e).map(a=>r.dateFromDays(a));if(s==="TIMESTAMP_MILLIS")return Array.from(e).map(a=>r.timestampFromMilliseconds(a));if(s==="TIMESTAMP_MICROS")return Array.from(e).map(a=>r.timestampFromMicroseconds(a));if(s==="JSON"||c?.type==="JSON")return e.map(a=>r.jsonFromBytes(a));if(s==="BSON")throw new Error("parquet bson not supported");if(s==="INTERVAL")throw new Error("parquet interval not supported");if(c?.type==="GEOMETRY")return e.map(a=>r.geometryFromBytes(a));if(c?.type==="GEOGRAPHY")return e.map(a=>r.geographyFromBytes(a));if(c?.type==="UUID")return e.map(a=>r.uuidFromBytes(a));if(s==="UTF8"||c?.type==="STRING"||i&&f==="BYTE_ARRAY")return e.map(a=>r.stringFromBytes(a));if(s==="UINT_64"||c?.type==="INTEGER"&&c.bitWidth===64&&!c.isSigned){if(e instanceof BigInt64Array)return new BigUint64Array(e.buffer,e.byteOffset,e.length);let a=l?new Array(e.length):new BigUint64Array(e.length);for(let p=0;p<a.length;p++)a[p]=e[p];return a}if(s==="UINT_32"||c?.type==="INTEGER"&&c.bitWidth===32&&!c.isSigned){if(e instanceof Int32Array)return new Uint32Array(e.buffer,e.byteOffset,e.length);let a=l?new Array(e.length):new Uint32Array(e.length);for(let p=0;p<a.length;p++)a[p]=e[p]<0?4294967296+e[p]:e[p];return a}if(c?.type==="FLOAT16")return Array.from(e).map(it);if(c?.type==="TIMESTAMP"){let{unit:a}=c,p=r.timestampFromMilliseconds;a==="MICROS"&&(p=r.timestampFromMicroseconds),a==="NANOS"&&(p=r.timestampFromNanoseconds);let d=new Array(e.length);for(let m=0;m<d.length;m++)d[m]=p(e[m]);return d}return e}function ve(e){let t=e.logical_type;return e.scale??(t?.type==="DECIMAL"?t.scale:void 0)??0}function Ae(e){if(!e.length)return 0;let t=0n;for(let r of e)t=t*256n+BigInt(r);let n=e.length*8;return t>=2n**BigInt(n-1)&&(t-=2n**BigInt(n)),Number(t)}function Fn(e){let t=(e>>64n)-2440588n,n=e&0xffffffffffffffffn;return t*86400000000000n+n}function it(e){if(!e)return;let t=e[1]<<8|e[0],n=t>>15?-1:1,r=t>>10&31,i=t&1023;return r===0?n*2**-14*(i/1024):r===31?i?NaN:n*(1/0):n*2**(r-15)*(1+i/1024)}function Ut(e,t,n){let r=e[t],i=[],o=1;if(r.num_children)for(;i.length<r.num_children;){let f=e[t+o],s=Ut(e,t+o,[...n,f.name]);o+=s.count,i.push(s)}return{count:o,element:r,children:i,path:n}}function Mt(e,t){return ot(Ut(e,0,[]),t)}function ot(e,t){let n=[e];for(let r of t){let i=e.children.find(o=>o.element.name===r);if(!i)throw new Error(`parquet schema element not found: ${t}`);n.push(i),e=i}return n}function Ce(e){let t=[];function n(r){if(r.children.length)for(let i of r.children)n(i);else t.push(r.path.join("."))}return n(e),t}function ft(e){let t=0;for(let{element:n}of e)n.repetition_type==="REPEATED"&&t++;return t}function fe(e){let t=0;for(let{element:n}of e.slice(1))n.repetition_type!=="REQUIRED"&&t++;return t}function Dt(e){if(!e)return!1;let{converted_type:t,logical_type:n}=e.element;if(t!=="LIST"&&n?.type!=="LIST"||e.children.length>1)return!1;let r=e.children[0];return!(r.children.length>1||r.element.repetition_type!=="REPEATED")}function Ft(e){if(!e)return!1;let{converted_type:t,logical_type:n}=e.element;if(t!=="MAP"&&n?.type!=="MAP"||e.children.length>1)return!1;let r=e.children[0];return!(r.children.length!==2||r.element.repetition_type!=="REPEATED"||r.children.find(f=>f.element.name==="key")?.element.repetition_type==="REPEATED"||r.children.find(f=>f.element.name==="value")?.element.repetition_type==="REPEATED")}function J(e){if(e.length!==2)return!1;let[,t]=e;return!(t.element.repetition_type==="REPEATED"||t.children.length)}var Ct=[];for(let e=0;e<32;e++)Ct.push(`field_${e}`);function k(e){let t={},n=0;for(;;){if(e.offset>=e.view.byteLength)throw new Error("thrift struct ended without STOP");let r=e.view.getUint8(e.offset++),i=r&15;if(i===0)break;let o=r>>4;n=o?n+o:$t(e),t[Ct[n]??`field_${n}`]=st(e,i)}return t}function st(e,t){switch(t){case 1:return!0;case 2:return!1;case 3:return e.view.getInt8(e.offset++);case 4:case 5:return $t(e);case 6:return $e(e);case 7:{let n=e.view.getFloat64(e.offset,!0);return e.offset+=8,n}case 8:{let n=D(e);if(e.offset+n>e.view.byteLength)throw new Error(`thrift binary length ${n} exceeds remaining ${e.view.byteLength-e.offset} bytes`);let r=new Uint8Array(e.view.buffer,e.view.byteOffset+e.offset,n);return e.offset+=n,r}case 9:{let n=e.view.getUint8(e.offset++),r=n&15,i=n>>4;i===15&&(i=D(e));let o=r===1||r===2,f=new Array(i);for(let s=0;s<i;s++)f[s]=o?st(e,3)===1:st(e,r);return f}case 12:return k(e);default:throw new Error(`thrift unhandled type: ${t}`)}}function D(e){let t=0,n=0;for(;;){let r=e.view.getUint8(e.offset++);if(t|=(r&127)<<n,!(r&128))return t;n+=7}}function $t(e){let t=D(e);return t>>>1^-(t&1)}function $e(e){let{view:t}=e,n=0,r=0;for(;r<28;){let f=t.getUint8(e.offset++);if(n|=(f&127)<<r,!(f&128))return BigInt(n>>>1^-(n&1));r+=7}let i=BigInt(n),o=28n;for(;;){let f=t.getUint8(e.offset++);if(i|=BigInt(f&127)<<o,!(f&128))break;o+=7n}return i>>1n^-(i&1n)}function qt(e,t){let n=new Map,r=t?.find(({key:o})=>o==="geo")?.value,i=(r&&JSON.parse(r)?.columns)??{};for(let[o,f]of Object.entries(i)){if(f.encoding!=="WKB")continue;let s=f.edges==="spherical"?"GEOGRAPHY":"GEOMETRY",c=f.crs?.id??f.crs?.ids?.[0],l=c?`${c.authority}:${c.code.toString()}`:void 0;n.set(o,{type:s,crs:l})}for(let o=1;o<e.length;o++){let{logical_type:f,name:s,num_children:c,type:l}=e[o];if(c){o+=c;continue}l==="BYTE_ARRAY"&&!f&&(e[o].logical_type=n.get(s))}}var Cn=1<<19,$n=new TextDecoder("utf-8",{ignoreBOM:!0});function G(e){return e&&$n.decode(e)}async function Ie(e,{parsers:t,initialFetchSize:n=Cn,geoparquet:r=!0}={}){if(!e||!(e.byteLength>=0))throw new Error("parquet expected AsyncBuffer");let i=Math.max(0,e.byteLength-n),o=await e.slice(i,e.byteLength),f=new DataView(o);if(f.getUint32(o.byteLength-4,!0)!==827474256)throw new Error("parquet file invalid (footer != PAR1)");let s=f.getUint32(o.byteLength-8,!0);if(s>e.byteLength-8)throw new Error(`parquet metadata length ${s} exceeds available buffer ${e.byteLength-8}`);if(s+8>n){let c=e.byteLength-s-8,l=await e.slice(c,i),u=new ArrayBuffer(s+8),a=new Uint8Array(u);return a.set(new Uint8Array(l)),a.set(new Uint8Array(o),i-c),Ee(u,{parsers:t,geoparquet:r})}else return Ee(o,{parsers:t,geoparquet:r})}function Ee(e,{parsers:t,geoparquet:n=!0}={}){let r;if(e instanceof ArrayBuffer)r=new DataView(e);else if(e instanceof Uint8Array)r=new DataView(e.buffer,e.byteOffset,e.byteLength);else throw new Error("parquet expected ArrayBuffer or Uint8Array");let i={...V,...t};if(r.byteLength<8)throw new Error("parquet file is too short");if(r.getUint32(r.byteLength-4,!0)!==827474256)throw new Error("parquet file invalid (footer != PAR1)");let o=r.byteLength-8,f=r.getUint32(o,!0);if(f>r.byteLength-8)throw new Error(`parquet metadata length ${f} exceeds available buffer ${r.byteLength-8}`);let s=o-f,l=k({view:r,offset:s}),u=l.field_1,a=l.field_2.map(y=>({type:Qe[y.field_1],type_length:y.field_2,repetition_type:Bt[y.field_3],name:G(y.field_4),num_children:y.field_5,converted_type:Tt[y.field_6],scale:y.field_7,precision:y.field_8,field_id:y.field_9,logical_type:qn(y.field_10)})),p=a.filter(y=>y.type),d=l.field_3,m=l.field_4.map(y=>({columns:y.field_1.map((g,A)=>({file_path:G(g.field_1),file_offset:g.field_2,meta_data:g.field_3&&{type:Qe[g.field_3.field_1],encodings:g.field_3.field_2?.map(E=>z[E]),path_in_schema:g.field_3.field_3.map(G),codec:Rt[g.field_3.field_4],num_values:g.field_3.field_5,total_uncompressed_size:g.field_3.field_6,total_compressed_size:g.field_3.field_7,key_value_metadata:g.field_3.field_8?.map(E=>({key:G(E.field_1),value:G(E.field_2)})),data_page_offset:g.field_3.field_9,index_page_offset:g.field_3.field_10,dictionary_page_offset:g.field_3.field_11,statistics:Yn(g.field_3.field_12,p[A],i),encoding_stats:g.field_3.field_13?.map(E=>({page_type:Me[E.field_1],encoding:z[E.field_2],count:E.field_3})),bloom_filter_offset:g.field_3.field_14,bloom_filter_length:g.field_3.field_15,size_statistics:g.field_3.field_16&&{unencoded_byte_array_data_bytes:g.field_3.field_16.field_1,repetition_level_histogram:g.field_3.field_16.field_2,definition_level_histogram:g.field_3.field_16.field_3},geospatial_statistics:g.field_3.field_17&&{bbox:g.field_3.field_17.field_1&&{xmin:g.field_3.field_17.field_1.field_1,xmax:g.field_3.field_17.field_1.field_2,ymin:g.field_3.field_17.field_1.field_3,ymax:g.field_3.field_17.field_1.field_4,zmin:g.field_3.field_17.field_1.field_5,zmax:g.field_3.field_17.field_1.field_6,mmin:g.field_3.field_17.field_1.field_7,mmax:g.field_3.field_17.field_1.field_8},geospatial_types:g.field_3.field_17.field_2}},offset_index_offset:g.field_4,offset_index_length:g.field_5,column_index_offset:g.field_6,column_index_length:g.field_7,crypto_metadata:g.field_8,encrypted_column_metadata:g.field_9})),total_byte_size:y.field_2,num_rows:y.field_3,sorting_columns:y.field_4?.map(g=>({column_idx:g.field_1,descending:g.field_2,nulls_first:g.field_3})),file_offset:y.field_5,total_compressed_size:y.field_6,ordinal:y.field_7})),h=l.field_5?.map(y=>({key:G(y.field_1),value:G(y.field_2)})),_=G(l.field_6);return n&&qt(a,h),{version:u,schema:a,num_rows:d,row_groups:m,key_value_metadata:h,created_by:_,metadata_length:f}}function q({schema:e}){return Mt(e,[])[0]}function qn(e){return e?.field_1?{type:"STRING"}:e?.field_2?{type:"MAP"}:e?.field_3?{type:"LIST"}:e?.field_4?{type:"ENUM"}:e?.field_5?{type:"DECIMAL",scale:e.field_5.field_1,precision:e.field_5.field_2}:e?.field_6?{type:"DATE"}:e?.field_7?{type:"TIME",isAdjustedToUTC:e.field_7.field_1,unit:Yt(e.field_7.field_2)}:e?.field_8?{type:"TIMESTAMP",isAdjustedToUTC:e.field_8.field_1,unit:Yt(e.field_8.field_2)}:e?.field_10?{type:"INTEGER",bitWidth:e.field_10.field_1,isSigned:e.field_10.field_2}:e?.field_11?{type:"NULL"}:e?.field_12?{type:"JSON"}:e?.field_13?{type:"BSON"}:e?.field_14?{type:"UUID"}:e?.field_15?{type:"FLOAT16"}:e?.field_16?{type:"VARIANT",specification_version:e.field_16.field_1}:e?.field_17?{type:"GEOMETRY",crs:G(e.field_17.field_1)}:e?.field_18?{type:"GEOGRAPHY",crs:G(e.field_18.field_1),algorithm:Ot[e.field_18.field_2]}:e?.field_19?{type:"FILE"}:e}function Yt(e){if(e.field_1)return"MILLIS";if(e.field_2)return"MICROS";if(e.field_3)return"NANOS";throw new Error("parquet time unit required")}function Yn(e,t,n){return e&&{max:te(e.field_1,t,n),min:te(e.field_2,t,n),null_count:e.field_3,distinct_count:e.field_4,max_value:te(e.field_5,t,n),min_value:te(e.field_6,t,n),is_max_value_exact:e.field_7,is_min_value_exact:e.field_8}}function te(e,t,n){let{type:r,converted_type:i,logical_type:o}=t;if(e===void 0)return e;if(r==="BOOLEAN")return e[0]===1;if(r==="BYTE_ARRAY")return n.stringFromBytes(e);let f=new DataView(e.buffer,e.byteOffset,e.byteLength);if(r==="FLOAT"&&f.byteLength===4)return f.getFloat32(0,!0);if(r==="DOUBLE"&&f.byteLength===8)return f.getFloat64(0,!0);let s=i==="DECIMAL"||o?.type==="DECIMAL";if(r==="INT32"&&s&&f.byteLength===4)return f.getInt32(0,!0)/10**ve(t);if(r==="INT64"&&s&&f.byteLength===8)return Number(f.getBigInt64(0,!0))/10**ve(t);if(r==="INT32"&&(i==="DATE"||o?.type==="DATE"))return n.dateFromDays(f.getInt32(0,!0));if(r==="INT64"&&i==="TIMESTAMP_MILLIS")return n.timestampFromMilliseconds(f.getBigInt64(0,!0));if(r==="INT64"&&i==="TIMESTAMP_MICROS")return n.timestampFromMicroseconds(f.getBigInt64(0,!0));if(r==="INT64"&&o?.type==="TIMESTAMP"&&o?.unit==="NANOS")return n.timestampFromNanoseconds(f.getBigInt64(0,!0));if(r==="INT64"&&o?.type==="TIMESTAMP"&&o?.unit==="MICROS")return n.timestampFromMicroseconds(f.getBigInt64(0,!0));if(r==="INT64"&&o?.type==="TIMESTAMP")return n.timestampFromMilliseconds(f.getBigInt64(0,!0));let c=i?.startsWith("UINT_")||o?.type==="INTEGER"&&!o.isSigned;if(r==="INT32"&&c&&f.byteLength===4)return f.getUint32(0,!0);if(r==="INT64"&&c&&f.byteLength===8)return f.getBigUint64(0,!0);if(r==="INT32"&&f.byteLength===4)return f.getInt32(0,!0);if(r==="INT64"&&f.byteLength===8)return f.getBigInt64(0,!0);if(s){let l=ve(t);return l>308?Ae(e)*10**-l:Ae(e)/10**l}return o?.type==="FLOAT16"?it(e):o?.type==="UUID"?n.uuidFromBytes(e):e}function kt(e,t,n=void 0){let r={...V,...n},i=k(e);return{null_pages:i.field_1,min_values:i.field_2.map(o=>te(o,t,r)),max_values:i.field_3.map(o=>te(o,t,r)),boundary_order:St[i.field_4],null_counts:i.field_5,repetition_level_histograms:i.field_6,definition_level_histograms:i.field_7}}function xe(e){let t=k(e);return{page_locations:t.field_1.map(n=>({offset:n.field_1,compressed_page_size:n.field_2,first_row_index:n.field_3})),unencoded_byte_array_data_bytes:t.field_2}}var M=0xffffffffffffffffn,ne=0x9e3779b185ebca87n,be=0xc2b2ae3d27d4eb4fn,Gt=0x165667b19e3779f9n,zt=0x85ebca77c2b2ae63n,jt=0x27d4eb2f165667c5n;function K(e,t){return(e<<t|e>>64n-t)&M}function se(e,t){return e=e+t*be&M,e=K(e,31n),e*ne&M}function qe(e,t){return e^=se(0n,t),e*ne+zt&M}function W(e,t=0n){let n=new DataView(e.buffer,e.byteOffset,e.byteLength),r=e.byteLength,i=0,o;if(r>=32){let f=t+ne+be&M,s=t+be&M,c=t,l=t-ne&M;for(;i+32<=r;)f=se(f,n.getBigUint64(i,!0)),i+=8,s=se(s,n.getBigUint64(i,!0)),i+=8,c=se(c,n.getBigUint64(i,!0)),i+=8,l=se(l,n.getBigUint64(i,!0)),i+=8;o=K(f,1n)+K(s,7n)+K(c,12n)+K(l,18n)&M,o=qe(o,f),o=qe(o,s),o=qe(o,c),o=qe(o,l)}else o=t+jt&M;for(o=o+BigInt(r)&M;i+8<=r;)o^=se(0n,n.getBigUint64(i,!0)),o=K(o,27n)*ne+zt&M,i+=8;for(i+4<=r&&(o^=BigInt(n.getUint32(i,!0))*ne&M,o=K(o,23n)*be+Gt&M,i+=4);i<r;)o^=BigInt(n.getUint8(i))*jt&M,o=K(o,11n)*ne&M,i+=1;return o^=o>>33n,o=o*be&M,o^=o>>29n,o=o*Gt&M,o^=o>>32n,o}var kn=new TextEncoder,Gn=new Uint32Array([1203114875,1150766481,2284105051,2729912477,1884591559,770785867,2667333959,1550580529]);function jn(e,t){return Number((e>>32n)*BigInt(t)>>32n)}function zn(e){let t=new Uint32Array(8),n=Number(e&0xffffffffn)|0;for(let r=0;r<8;r++)t[r]=1<<(Math.imul(n,Gn[r])>>>27);return t}function lt(e,t){let n=jn(t,e.length>>3)<<3,r=zn(t);for(let i=0;i<8;i++)if((e[n+i]&r[i])===0)return!1;return!0}function Vt(e){let t=k(e),n=t.field_1;if(typeof n!="number"||n<=0||n%32!==0||!t.field_2?.field_1||!t.field_3?.field_1||!t.field_4?.field_1)return;let{view:r,offset:i}=e;if(i+n>r.byteLength)throw new Error(`parquet bloom filter truncated: need ${n} bytes, have ${r.byteLength-i}`);let o=new Uint32Array(n>>2);for(let f=0;f<o.length;f++)o[f]=r.getUint32(i+f*4,!0);return e.offset=i+n,{numBytes:n,blocks:o}}function ct(e,t){if(e==null)return;let{type:n,converted_type:r,logical_type:i}=t;if(n==="BOOLEAN")return typeof e!="boolean"?void 0:W(new Uint8Array([e?1:0]));if(n==="FLOAT"){if(typeof e!="number")return;let o=new ArrayBuffer(4);return new DataView(o).setFloat32(0,e,!0),W(new Uint8Array(o))}if(n==="DOUBLE"){if(typeof e!="number")return;let o=new ArrayBuffer(8);return new DataView(o).setFloat64(0,e,!0),W(new Uint8Array(o))}if(n==="INT32"){if(r==="DATE"||r==="DECIMAL"||r==="TIME_MILLIS"||i?.type==="DATE"||i?.type==="TIME"||i?.type==="DECIMAL"||typeof e!="number"||!Number.isInteger(e))return;let o=new ArrayBuffer(4);return new DataView(o).setInt32(0,e|0,!0),W(new Uint8Array(o))}if(n==="INT64"){if(r==="TIMESTAMP_MILLIS"||r==="TIMESTAMP_MICROS"||r==="TIME_MICROS"||r==="DECIMAL"||i?.type==="TIMESTAMP"||i?.type==="TIME"||i?.type==="DECIMAL")return;let o;if(typeof e=="bigint")o=e;else if(typeof e=="number"&&Number.isSafeInteger(e))o=BigInt(e);else return;let f=new ArrayBuffer(8);return new DataView(f).setBigUint64(0,BigInt.asUintN(64,o),!0),W(new Uint8Array(f))}if(n==="BYTE_ARRAY")return r==="JSON"||r==="BSON"||r==="DECIMAL"||i?.type==="JSON"||i?.type==="BSON"||i?.type==="VARIANT"||i?.type==="GEOMETRY"||i?.type==="GEOGRAPHY"?void 0:typeof e=="string"?W(kn.encode(e)):e instanceof Uint8Array?W(e):void 0;if(n==="FIXED_LEN_BYTE_ARRAY")return r==="DECIMAL"||r==="INTERVAL"||i?.type==="DECIMAL"||i?.type==="UUID"||i?.type==="FLOAT16"||i?.type==="GEOMETRY"||i?.type==="GEOGRAPHY"?void 0:e instanceof Uint8Array?W(e):void 0}function Wt(e){let t=new Set;return at(e,t),t}function at(e,t){if(e){if("$and"in e&&Array.isArray(e.$and)){for(let n of e.$and)at(n,t);return}if("$or"in e&&Array.isArray(e.$or)){for(let n of e.$or)at(n,t);return}if(!("$nor"in e))for(let[n,r]of Object.entries(e))n.startsWith("$")||(typeof r=="object"&&r!==null&&!Array.isArray(r)?("$eq"in r||"$in"in r)&&t.add(n):t.add(n))}}function Ht(e,t){for(let r=0;r<t.length;r+=1e4)e.push(...t.slice(r,r+1e4))}function F(e,t,n=!0){if(n?e===t:e==t)return!0;if(!e||!t||typeof e!="object"||typeof t!="object")return!1;if(e instanceof Uint8Array&&t instanceof Uint8Array){if(e.length!==t.length)return!1;for(let i=0;i<e.length;i++)if(e[i]!==t[i])return!1;return!0}if(e instanceof Date||t instanceof Date)return e instanceof Date&&t instanceof Date&&e.getTime()===t.getTime();if(Array.isArray(e)&&Array.isArray(t)){if(e.length!==t.length)return!1;for(let i=0;i<e.length;i++)if(!F(e[i],t[i],n))return!1;return!0}let r=Object.keys(e);if(r.length!==Object.keys(t).length)return!1;for(let i of r)if(!F(e[i],t[i],n))return!1;return!0}var Zt=new TextEncoder;function le(e){if(!e)return[];let t=[];return"$and"in e&&Array.isArray(e.$and)?t.push(...e.$and.flatMap(le)):"$or"in e&&Array.isArray(e.$or)?t.push(...e.$or.flatMap(le)):"$nor"in e&&Array.isArray(e.$nor)?t.push(...e.$nor.flatMap(le)):t.push(...Object.keys(e)),[...new Set(t)]}function ke(e){return[...new Set(le(e).map(t=>t.split(".")[0]))]}function X(e,t,n=!0){return"$and"in t&&Array.isArray(t.$and)?t.$and.every(r=>X(e,r,n)):"$or"in t&&Array.isArray(t.$or)?t.$or.some(r=>X(e,r,n)):"$nor"in t&&Array.isArray(t.$nor)?!t.$nor.some(r=>X(e,r,n)):Object.entries(t).every(([r,i])=>{let o=Hn(e,r);return typeof i!="object"||i===null||Array.isArray(i)?F(o,i,n):Object.entries(i||{}).every(([f,s])=>f==="$gt"?o!=null&&o>s:f==="$gte"?o!=null&&o>=s:f==="$lt"?o!=null&&o<s:f==="$lte"?o!=null&&o<=s:f==="$eq"?F(o,s,n):f==="$ne"?!F(o,s,n):f==="$in"?Array.isArray(s)&&Jt(o,s,n):f==="$nin"?Array.isArray(s)&&!Jt(o,s,n):f==="$not"?!X({value:o},{value:s},n):!0)})}function Jt(e,t,n){return t.some(r=>F(e,r,n)||Array.isArray(e)&&e.some(i=>F(i,r,n)))}function ce({rowGroup:e,physicalColumns:t,filter:n,strict:r=!0,bloomFilters:i,schemaElements:o}){if(!n)return!1;if("$and"in n&&Array.isArray(n.$and))return n.$and.some(f=>ce({rowGroup:e,physicalColumns:t,filter:f,strict:r,bloomFilters:i,schemaElements:o}));if("$or"in n&&Array.isArray(n.$or))return n.$or.every(f=>ce({rowGroup:e,physicalColumns:t,filter:f,strict:r,bloomFilters:i,schemaElements:o}));if("$nor"in n&&Array.isArray(n.$nor))return!1;for(let[f,s]of Object.entries(n)){let c=t.indexOf(f);if(c===-1)continue;let l=e.columns[c].meta_data?.statistics,{min:u,max:a,min_value:p,max_value:d,null_count:m}=l||{},h=p!==void 0?p:u,_=d!==void 0?d:a,y=h!==void 0&&_!==void 0,g=i?.[f],A=o?.[f],E=X({value:null},{value:s},r)&&(m===void 0||m>0);if(y&&!E&&en(s,h,_,r,A))return!0;for(let[v,w]of Object.entries(s||{}))if(g&&A&&(v==="$eq"&&Kt(g,A,w)||v==="$in"&&Array.isArray(w)&&w.length>0&&w.every(I=>Kt(g,A,I))))return!0}return!1}function Kt(e,t,n){let r=ct(n,t);if(r===void 0||lt(e.blocks,r))return!1;if(n===0&&(t.type==="FLOAT"||t.type==="DOUBLE")){let i=ct(Object.is(n,-0)?0:-0,t);return i!==void 0&&!lt(e.blocks,i)}return!0}function en(e,t,n,r,i){if(t===void 0||n===void 0||i?.converted_type==="JSON"||i?.logical_type?.type==="JSON")return!1;let o=i?.type==="FLOAT"||i?.type==="DOUBLE"||i?.logical_type?.type==="FLOAT16";for(let[f,s]of Object.entries(e||{})){let c=ae(t,s,r,i),l=ae(n,s,r,i),a=!(t instanceof Uint8Array||n instanceof Uint8Array)&&(i?.type!=="BYTE_ARRAY"||typeof s=="string"&&[...s].every(p=>p.charCodeAt(0)<=127));if(f==="$gt"&&a&&l!==void 0&&l<=0||f==="$gte"&&a&&l!==void 0&&l<0||f==="$lt"&&a&&c!==void 0&&c>=0||f==="$lte"&&a&&c!==void 0&&c>0)return!0;if(f==="$eq"){let p=ae(s,t,r,i),d=ae(s,n,r,i);if(p!==void 0&&p<0||d!==void 0&&d>0)return!0}if(f==="$ne"&&!o&&F(t,n,r)&&F(t,s,r)||f==="$in"&&Array.isArray(s)&&s.every(p=>{let d=ae(p,t,r,i),m=ae(p,n,r,i);return d!==void 0&&d<0||m!==void 0&&m>0})||f==="$nin"&&!o&&Array.isArray(s)&&F(t,n,r)&&s.some(p=>F(t,p,r)))return!0}return!1}function ae(e,t,n,r){if(r?.type==="BYTE_ARRAY")return typeof e!="string"||typeof t!="string"?void 0:Xt(Zt.encode(e),Zt.encode(t));if(e instanceof Uint8Array||t instanceof Uint8Array)return!(e instanceof Uint8Array)||!(t instanceof Uint8Array)?void 0:Xt(e,t);if(e<t)return-1;if(e>t)return 1;if(F(e,t,n))return 0}function Xt(e,t){let n=Math.min(e.length,t.length);for(let r=0;r<n;r++){if(e[r]<t[r])return-1;if(e[r]>t[r])return 1}return e.length<t.length?-1:e.length>t.length?1:0}function Vn(e,t){return X({value:null},{value:e},t)}function Ye(e,t,n,r=!0){if(!e)return;if("$and"in e&&Array.isArray(e.$and)){let o;for(let f of e.$and)o=Qt(o,Ye(f,t,n,r));return o}if("$or"in e&&Array.isArray(e.$or)){let o=[];for(let f of e.$or){let s=Ye(f,t,n,r);if(!s)return;o=Wn(o,s)}return o}if("$nor"in e&&Array.isArray(e.$nor))return;let i;for(let[o,f]of Object.entries(e)){let s=t[o];if(!s)continue;let c=Vn(f,r),l=[];for(let u=0;u<s.pageStarts.length;u++){let a=s.pageStarts[u],p=u+1<s.pageStarts.length?s.pageStarts[u+1]:n,d=s.nullCounts?.[u],m=c&&(d===void 0||d>0);if(!(!s.nullPages[u]&&!m&&en(f,s.minValues[u],s.maxValues[u],r,s.element))){let _=l[l.length-1];_&&_[1]===a?_[1]=p:l.push([a,p])}}i=Qt(i,l)}return i}function Qt(e,t){if(!e)return t;if(!t)return e;let n=[],r=0,i=0;for(;r<e.length&&i<t.length;){let o=Math.max(e[r][0],t[i][0]),f=Math.min(e[r][1],t[i][1]);o<f&&n.push([o,f]),e[r][1]<t[i][1]?r++:i++}return n}function Wn(e,t){let n=[],r=0,i=0;for(;r<e.length||i<t.length;){let o=i>=t.length||r<e.length&&e[r][0]<=t[i][0]?e[r++]:t[i++],f=n[n.length-1];f&&o[0]<=f[1]?f[1]=Math.max(f[1],o[1]):n.push([o[0],o[1]])}return n}function Hn(e,t){let n=e;for(let r of t.split("."))n=n?.[r];return n}var ue=1<<21,Zn=8192;function nn(e){let{metadata:t,rowStart:n=0,columns:r,useOffsetIndex:i=!1}=e;if(!t)throw new Error("parquetPlan requires metadata");let o=[],f=[],s=[],c=q(t),l=rn(e);for(let u of l.groups){let a=on({...u,schemaTree:c,columns:r,useOffsetIndex:i});o.push(...a.groups),f.push(...a.fetches),s.push(...a.indexes)}return f.push(...pe(s,0,ue)),{metadata:t,rowStart:n,rowEnd:l.rowEnd,columns:r,fetches:f,groups:o}}function rn({metadata:e,rowStart:t=0,rowEnd:n=1/0,columns:r,filter:i,filterStrict:o=!0,bloomFiltersByGroup:f,schemaElements:s,pageRangesByGroup:c,pageLocationsByGroup:l}){if(!e)throw new Error("parquetPlan requires metadata");let u=q(e),a=Ce(u),p=i?{...an(u),...s}:s,d=[],m=0;for(let h=0;h<e.row_groups.length;h++){let _=e.row_groups[h],y=Number(_.num_rows),g=m+y;if(y>0&&g>t&&m<n&&!ce({rowGroup:_,physicalColumns:a,filter:i,strict:o,bloomFilters:f?.[h],schemaElements:p})){let A=Math.max(t-m,0),E=Math.min(n-m,y),v=c?.[h],w=l?.[h],I=v?v.map(([L,B])=>[Math.max(L,A),Math.min(B,E)]).filter(([L,B])=>L<B):[[A,E]];I.length>1&&(I=_.columns.every(B=>{let T=B.meta_data?.path_in_schema[0],S=B.meta_data?.path_in_schema.join(".");return r&&T&&!r.includes(T)?!0:!!(B.offset_index_offset&&B.offset_index_length)||!!(S&&w?.[S])})?Jn(I,_,r,w):[[I[0][0],I[I.length-1][1]]]),I.length&&d.push({rowGroup:_,groupIndex:h,groupStart:m,groupRows:y,ranges:I,pageRanges:v,pageLocations:w})}m=g}return{groups:d,rowEnd:isFinite(n)?n:m}}function on({rowGroup:e,schemaTree:t,groupStart:n,groupRows:r,ranges:i,columns:o,useOffsetIndex:f=!1,pageRanges:s,pageLocations:c}){let l=[],u=[],a=[],p=i.length>1||i[0][0]>0||i[0][1]<r;for(let _ of e.columns){let y=_.meta_data;if(_.file_path)throw new Error("parquet file_path not supported");if(!y)throw new Error("parquet column metadata is undefined");if(o&&!o.includes(y.path_in_schema[0]))continue;let g=ot(t,y.path_in_schema),A=y.dictionary_page_offset||y.data_page_offset,E=Number(A),v=Number(A+y.total_compressed_size),w=c?.[y.path_in_schema.join(".")];if(w&&p)l.push({columnMetadata:y,schemaPath:g,pageLocations:w,range:{startByte:E,endByte:v}});else if((f||s)&&_.offset_index_offset&&_.offset_index_length&&p){let I=Number(_.offset_index_offset);l.push({columnMetadata:y,schemaPath:g,offsetIndex:{startByte:I,endByte:I+_.offset_index_length},range:{startByte:Number(A),endByte:v}})}else l.push({columnMetadata:y,schemaPath:g,range:{startByte:E,endByte:v}})}let d=[],m;for(let _ of l)"pageLocations"in _||("offsetIndex"in _?a.push(_.offsetIndex):o?d.push(_.range):m&&_.range.endByte-m.startByte<=ue?m.endByte=_.range.endByte:(m&&u.push(m),m={..._.range}));return m&&u.push(m),u.push(...pe(d,Zn,ue)),{groups:i.map(([_,y])=>({chunks:l,rowGroup:e,groupStart:n,groupRows:r,selectStart:_,selectEnd:y})),fetches:u,indexes:a}}function Jn(e,t,n,r){let i=t.columns.filter(f=>!n||n.includes(f.meta_data?.path_in_schema[0]||"")).map(f=>r?.[f.meta_data?.path_in_schema.join(".")||""]),o=[];for(let f of e){let s=o[o.length-1],c=s&&i.some(l=>{if(!l)return!0;let u=tn(s,l,Number(t.num_rows)),a=tn(f,l,Number(t.num_rows));return u[0]<=a[1]&&a[0]<=u[1]});s&&c?s[1]=f[1]:o.push([...f])}return o}function tn([e,t],n,r){let i=1/0,o=-1/0;for(let f=0;f<n.length;f++){let s=Number(n[f].first_row_index);(f+1<n.length?Number(n[f+1].first_row_index):r)>e&&s<t&&(i=Math.min(i,f),o=f)}return[i,o]}async function fn({file:e,metadata:t,filter:n,filterStrict:r=!0,rowStart:i=0,rowEnd:o=1/0}){let f=t.row_groups.map(()=>({})),s=Wt(n);if(s.size===0)return f;let c=Ce(q(t)),l=[],u=0;if(t.row_groups.forEach((a,p)=>{let d=Number(a.num_rows),m=u+d,h=d>0&&m>i&&u<o;if(u=m,!!h&&!ce({rowGroup:a,physicalColumns:c,filter:n,strict:r}))for(let _ of s){let y=c.indexOf(_);if(y===-1)continue;let g=a.columns[y]?.meta_data;if(!g?.bloom_filter_offset||!g.bloom_filter_length)continue;let A=Number(g.bloom_filter_offset),E=A+g.bloom_filter_length;l.push({rgIdx:p,colName:_,startByte:A,endByte:E})}}),l.length){let a=de(e,{fetches:pe(l,0,ue)});await Promise.all(l.map(async({rgIdx:p,colName:d,startByte:m,endByte:h})=>{let _=await a.slice(m,h),y=Vt({view:new DataView(_),offset:0});y&&(f[p][d]=y)}))}return f}async function sn({file:e,metadata:t,filter:n,filterStrict:r=!0,rowStart:i=0,rowEnd:o=1/0,columns:f,bloomFiltersByGroup:s,schemaElements:c,parsers:l}){let u=t.row_groups.map(()=>{}),a=t.row_groups.map(()=>({}));if(n&&"$nor"in n&&Array.isArray(n.$nor))return{pageRangesByGroup:u,pageLocationsByGroup:a};let p=le(n);if(!p.length)return{pageRangesByGroup:u,pageLocationsByGroup:a};let d=q(t),m=Ce(d),h={...an(d),...c},_=[],y=[],g=[],A=0;if(t.row_groups.forEach((E,v)=>{let w=Number(E.num_rows),I=A+w,L=w>0&&I>i&&A<o;if(A=I,!L||ce({rowGroup:E,physicalColumns:m,filter:n,strict:r,bloomFilters:s?.[v],schemaElements:h}))return;let B={},T=0,S=new Set,U=!1;for(let R of p){let b=m.indexOf(R);if(b===-1)continue;let x=E.columns[b];if(!x?.meta_data||!x.column_index_offset||!x.column_index_length||!x.offset_index_offset||!x.offset_index_length)continue;let C=h[R];if(!C)continue;U=!0,S.add(R);let $=Number(x.column_index_offset),Y=Number(x.offset_index_offset),Z=$+x.column_index_length,Q=Y+x.offset_index_length;_.push({startByte:$,endByte:Z},{startByte:Y,endByte:Q}),T++,y.push(async oe=>{let[Oe,Pe]=await Promise.all([oe.slice($,Z),oe.slice(Y,Q)]),ee=kt({view:new DataView(Oe),offset:0},C,l),ge=xe({view:new DataView(Pe),offset:0});a[v][R]=ge.page_locations,B[R]={minValues:ee.min_values,maxValues:ee.max_values,nullPages:ee.null_pages,nullCounts:ee.null_counts,pageStarts:ge.page_locations.map(j=>Number(j.first_row_index)),element:C}})}if(U)for(let R of E.columns){let b=R.meta_data;if(!b)continue;let x=b.path_in_schema[0],N=b.path_in_schema.join(".");if(f&&!f.includes(x)||S.has(N)||!R.offset_index_offset||!R.offset_index_length)continue;S.add(N);let C=Number(R.offset_index_offset),$=C+R.offset_index_length;_.push({startByte:C,endByte:$}),T++,y.push(async Y=>{let Z=await Y.slice(C,$),Q=xe({view:new DataView(Z),offset:0});a[v][N]=Q.page_locations})}T&&g.push({rgIdx:v,groupRows:w,columnPages:B})}),y.length){let E=de(e,{fetches:pe(_)});await Promise.all(y.map(v=>v(E)));for(let{rgIdx:v,groupRows:w,columnPages:I}of g)u[v]=Ye(n,I,w,r)}return{pageRangesByGroup:u,pageLocationsByGroup:a}}function pe(e,t=0,n=1/0){let r=e.map(o=>({...o})).sort((o,f)=>o.startByte-f.startByte||o.endByte-f.endByte),i=[];for(let o of r){let f=i[i.length-1];f&&o.startByte<=f.endByte+t&&Math.max(f.endByte,o.endByte)-f.startByte<=n?f.endByte=Math.max(f.endByte,o.endByte):i.push(o)}return i}function an(e){let t={};function n(r){if(r.children.length)for(let i of r.children)n(i);else t[r.path.join(".")]=r.element}return n(e),t}function de(e,{fetches:t}){let n=t.map(({startByte:r,endByte:i})=>{try{return e.slice(r,i)}catch(o){return Promise.reject(o)}});return{byteLength:e.byteLength,slice(r,i=e.byteLength){let o=t.findIndex(({startByte:f,endByte:s})=>f<=r&&i<=s);if(o<0)return e.slice(r,i);if(t[o].startByte!==r||t[o].endByte!==i){let f=r-t[o].startByte,s=i-t[o].startByte;return n[o]instanceof Promise?n[o].then(c=>c.slice(f,s)):n[o].slice(f,s)}else return n[o]}}}var pt=new TextDecoder("utf-8",{ignoreBOM:!0}),ln=new WeakMap;function dt(e,t=V){if(Array.isArray(e))return e.map(n=>dt(n,t));if(typeof e!="object")return e;if("metadata"in e){let n=Kn(e.metadata),r=e.typed_value&&Ge(e.typed_value,n,t),i=e.value&&Le(je(e.value),n,t);return r&&i?{...i,...r}:r??i}return e}function Ge(e,t,n){if(e instanceof Date)return e;if(e&&typeof e=="object"&&!Array.isArray(e)&&!(e instanceof Uint8Array)){if("typed_value"in e&&e.typed_value!==null&&e.typed_value!==void 0)return Ge(e.typed_value,t,n);if("value"in e&&e.value instanceof Uint8Array)return Le(je(e.value),t,n);if("typed_value"in e||"value"in e)return null;let r={};for(let[i,o]of Object.entries(e))t.dictionary.includes(i)&&(r[i]=Ge(o,t,n));return r}return e instanceof Uint8Array?Le(je(e),t,n):Array.isArray(e)?e.map(r=>Ge(r,t,n)):e}function je(e){return{view:new DataView(e.buffer,e.byteOffset,e.byteLength),offset:0}}function Kn(e){let t=ln.get(e);if(t)return t;let n=je(e),r=n.view.getUint8(n.offset++),i=r&15;if(i!==1)throw new Error(`parquet unsupported variant metadata version: ${i}`);let o=(r>>4&1)===1,f=(r>>6&3)+1,s=re(n,f),c=new Array(s+1);for(let p=0;p<c.length;p++)c[p]=re(n,f);let l=n.offset,u=new Array(s);for(let p=0;p<s;p++){let d=c[p],m=c[p+1],h=new Uint8Array(e.buffer,e.byteOffset+l+d,m-d);u[p]=pt.decode(h)}let a={dictionary:u,sorted:o};return ln.set(e,a),a}function re(e,t){let n=0;for(let r=0;r<t;r++)n|=e.view.getUint8(e.offset+r)<<r*8;return e.offset+=t,n}function Le(e,t,n){let r=e.view.getUint8(e.offset++),i=r&3,o=r>>2;if(i===0)return Xn(e,o,n);if(i===2)return Qn(e,o,t,n);if(i===3)return er(e,o,t,n);let f=new Uint8Array(e.view.buffer,e.view.byteOffset+e.offset,o);return e.offset+=o,pt.decode(f)}function Xn(e,t,n){switch(t){case 0:return null;case 1:return!0;case 2:return!1;case 3:{let r=e.view.getInt8(e.offset);return e.offset+=1,r}case 4:{let r=e.view.getInt16(e.offset,!0);return e.offset+=2,r}case 5:{let r=e.view.getInt32(e.offset,!0);return e.offset+=4,r}case 6:{let r=e.view.getBigInt64(e.offset,!0);return e.offset+=8,r}case 7:{let r=e.view.getFloat64(e.offset,!0);return e.offset+=8,r}case 8:return ut(e,4);case 9:return ut(e,8);case 10:return ut(e,16);case 11:{let r=e.view.getInt32(e.offset,!0);return e.offset+=4,n.dateFromDays(r)}case 12:case 13:{let r=e.view.getBigInt64(e.offset,!0);return e.offset+=8,n.timestampFromMicroseconds(r)}case 14:{let r=e.view.getFloat32(e.offset,!0);return e.offset+=4,r}case 15:return cn(e);case 16:{let r=cn(e);return pt.decode(r)}case 17:{let r=e.view.getBigInt64(e.offset,!0);return e.offset+=8,r}case 18:case 19:{let r=e.view.getBigInt64(e.offset,!0);return e.offset+=8,n.timestampFromNanoseconds(r)}case 20:{let r=new Uint8Array(e.view.buffer,e.view.byteOffset+e.offset,16);e.offset+=16;let i=Array.from(r,o=>o.toString(16).padStart(2,"0")).join("");return`${i.slice(0,8)}-${i.slice(8,12)}-${i.slice(12,16)}-${i.slice(16,20)}-${i.slice(20)}`}default:throw new Error(`parquet unsupported variant primitive type: ${t}`)}}function Qn(e,t,n,r){let i=(t&3)+1,o=(t>>2&3)+1,s=t>>4&1?re(e,4):e.view.getUint8(e.offset++),c=new Array(s);for(let a=0;a<s;a++)c[a]=re(e,o);let l=new Array(s+1);for(let a=0;a<l.length;a++)l[a]=re(e,i);let u={};for(let a=0;a<s;a++){let p=n.dictionary[c[a]],d={view:e.view,offset:e.offset+l[a]};u[p]=Le(d,n,r)}return e.offset+=l[l.length-1],u}function er(e,t,n,r){let i=t&3,o=t>>2&1,f=i+1,s=re(e,o?4:1),c=new Array(s+1);for(let a=0;a<c.length;a++)c[a]=re(e,f);let l=e.offset,u=new Array(s);for(let a=0;a<s;a++){let p={view:e.view,offset:l+c[a]};u[a]=Le(p,n,r)}return e.offset=l+c[c.length-1],u}function ut(e,t){let n=e.view.getUint8(e.offset);e.offset+=1;let r;if(t===4)r=BigInt(e.view.getInt32(e.offset,!0)),e.offset+=4;else if(t===8)r=e.view.getBigInt64(e.offset,!0),e.offset+=8;else{let i=e.view.getBigUint64(e.offset,!0);r=e.view.getBigInt64(e.offset+8,!0)<<64n|i,e.offset+=16}return Number(r)/10**n}function cn(e){let t=e.view.getUint32(e.offset,!0);e.offset+=4;let n=new Uint8Array(e.view.buffer,e.view.byteOffset+e.offset,t);return e.offset+=t,n}function ze(e,t,n,r,i,o){let f=[],s=me(e,0,0,{columns:t,parsers:n,leaves:f,schemaPath:o});for(let l of f)nr(l,r-l.skipped);let c=new Array(Math.max(i-r,0));for(let l=0;l<c.length;l++)c[l]=s();return c}function me(e,t,n,r,i){let{repetition_type:o}=e.element;o!=="REQUIRED"&&t++,o==="REPEATED"&&n++;let f=r.leaves.length,s=tr(e,t,n,r,i),c=r.leaves.slice(f),[l]=c;if(o==="REPEATED")return()=>{if(l.definitionLevels[l.i]<t)return mt(c,[]);let{repetitionLevels:u}=l,a=1;for(let d=l.i+1;u[d]>=n;d++)u[d]===n&&a++;let p=new Array(a);for(let d=0;d<a;d++)p[d]=s();return p};if(o==="OPTIONAL"){if(!e.children.length){let{definitionLevels:u}=l;return()=>u[l.i++]===t?un(l):null}return()=>l.definitionLevels[l.i]<t?mt(c,null):s()}return s}function tr(e,t,n,r,i){let{children:o}=e;if(!o.length){let l=r.columns.get(e.path.join("."));if(!l?.definitionLevels||!l.repetitionLevels)throw new Error(`parquet column missing levels: ${e.path.join(".")}`);let{skipped:u,data:a,definitionLevels:p,repetitionLevels:d}=l,m={skipped:u,definitionLevels:p,repetitionLevels:d,data:a,values:a[0]??[],maxDefinitionLevel:t,i:0,v:0,page:0};return r.leaves.push(m),()=>(m.i++,un(m))}if(r.schemaPath)return me(r.schemaPath[e.path.length+1],t,n,r);if(i&&o.length===1)return me(o[0],t,n,r);if(Dt(e))return me(o[0],t,n,r,!0);if(Ft(e)){let l=r.leaves.length;t++,n++;let[u,a]=o[0].children.map(m=>me(m,t,n,r)),p=r.leaves.slice(l),[d]=p;return()=>{let m={};if(d.definitionLevels[d.i]<t)return mt(p,m);do{let h=u();m[h]=a()}while(d.repetitionLevels[d.i]===n);return m}}let f=o.map(l=>l.element.name),s=o.map(l=>me(l,t,n,r)),c=e.element.logical_type?.type==="VARIANT";return()=>{let l={};for(let u=0;u<s.length;u++)l[f[u]]=s[u]();return c?dt(l,r.parsers):l}}function un(e){for(;e.v>=e.values.length;)e.v-=e.values.length,e.values=e.data[++e.page];return e.values[e.v++]}function mt(e,t){for(let n=0;n<e.length;n++)e[n].i++;return t}function nr(e,t){let{definitionLevels:n,repetitionLevels:r,maxDefinitionLevel:i}=e,{i:o,v:f}=e;for(;t>0;t--)do n[o]<i||f++,o++;while(r[o]);e.i=o,e.v=f}var pn=[1,10,100,1e3,1e4,1e5,1e6,1e7,1e8,1e9,1e10,1e11,1e12,1e13,1e14,1e15,1e16,1e17,1e18],dn=[1,.1,.01,.001,1e-4,1e-5,1e-6,1e-7,1e-8,1e-9,1e-10,1e-11,1e-12,1e-13,1e-14,1e-15,1e-16,1e-17,1e-18],rr=pn.slice(0,11).map(Math.fround),ir=dn.slice(0,11).map(Math.fround);function ht(e,t,n){if(n==="FLOAT")return or(e,t);if(n==="DOUBLE")return fr(e,t);throw new Error(`ALP encoding unsupported type: ${n}`)}function mn(e){let{view:t}=e,n=t.getUint8(e.offset++);if(n!==0)throw new Error(`ALP unsupported compression mode: ${n}`);let r=t.getUint8(e.offset++);if(r!==0)throw new Error(`ALP unsupported integer encoding: ${r}`);let i=t.getUint8(e.offset++);if(i<3||i>15)throw new Error(`ALP invalid log_vector_size: ${i}`);let o=1<<i,f=t.getInt32(e.offset,!0);e.offset+=4;let s=Math.ceil(f/o),c=e.offset;return e.offset+=s*4,{vectorSize:o,numElements:f,numVectors:s,offsetArrayStart:c}}function or(e,t){let{view:n}=e,{vectorSize:r,numElements:i,numVectors:o,offsetArrayStart:f}=mn(e);if(i!==t)throw new Error(`ALP num_elements ${i} does not match expected ${t}`);let s=new Float32Array(t),c=new Uint8Array(s.buffer);for(let l=0;l<o;l++){e.offset=f+n.getUint32(f+l*4,!0);let u=l*r,a=Math.min(r,i-u),p=n.getUint8(e.offset++),d=n.getUint8(e.offset++),m=n.getUint16(e.offset,!0);e.offset+=2;let h=n.getInt32(e.offset,!0);e.offset+=4;let _=n.getUint8(e.offset++),y=gn(e,a,_),g=rr[d],A=ir[p];for(let E=0;E<a;E++){let v=y[E]+h|0;s[u+E]=Math.fround(Math.fround(v)*g)*A}hn(e,m,4,c,u)}return s}function fr(e,t){let{view:n}=e,{vectorSize:r,numElements:i,numVectors:o,offsetArrayStart:f}=mn(e);if(i!==t)throw new Error(`ALP num_elements ${i} does not match expected ${t}`);let s=new Float64Array(t),c=new Uint8Array(s.buffer);for(let l=0;l<o;l++){e.offset=f+n.getUint32(f+l*4,!0);let u=l*r,a=Math.min(r,i-u),p=n.getUint8(e.offset++),d=n.getUint8(e.offset++),m=n.getUint16(e.offset,!0);e.offset+=2;let h=n.getBigInt64(e.offset,!0);e.offset+=8;let _=n.getUint8(e.offset++),y=pn[d],g=dn[p],A=Number(h);if(_<=32&&Number.isSafeInteger(A)){let E=gn(e,a,_);for(let v=0;v<a;v++)s[u+v]=(E[v]+A)*y*g}else{let E=sr(e,a,_);for(let v=0;v<a;v++){let w=BigInt.asIntN(64,E[v]+h);s[u+v]=Number(w)*y*g}}hn(e,m,8,c,u)}return s}function hn(e,t,n,r,i){if(!t)return;let{view:o}=e,f=e.offset,s=f+t*2,c=new Uint8Array(o.buffer,o.byteOffset+s,t*n);for(let l=0;l<t;l++){let u=o.getUint16(f+l*2,!0),a=(i+u)*n;r.set(c.subarray(l*n,(l+1)*n),a)}e.offset=s+t*n}function gn(e,t,n){let r=new Uint32Array(t);if(!n)return r;let{view:i}=e,o=e.offset,f=2**n,s=0;for(let c=0;c<t;c++){let l=o+(s>>>3),u=s&7,a=i.getUint8(l++)>>>u,p=8-u;for(;p<n;)a+=i.getUint8(l++)*2**p,p+=8;r[c]=a%f,s+=n}return e.offset=o+Math.ceil(t*n/8),r}function sr(e,t,n){let r=new BigUint64Array(t);if(!n)return r;let{view:i}=e,o=e.offset,f=(1n<<BigInt(n))-1n,s=0n,c=0,l=o;for(let u=0;u<t;u++){for(;c<n;)s|=BigInt(i.getUint8(l++))<<BigInt(c),c+=8;r[u]=s&f,s>>=BigInt(n),c-=n}return e.offset=o+Math.ceil(t*n/8),r}function he(e,t,n){if(n instanceof Int32Array){ar(e,t,n);return}let r=D(e),i=D(e);D(e);let o=$e(e),f=0;n[f++]=o;let s=r/i;for(;f<t;){let c=$e(e),l=new Uint8Array(i);for(let u=0;u<i;u++)l[u]=e.view.getUint8(e.offset++);for(let u=0;u<i&&f<t;u++){let a=l[u];if(a){let p=0,d=s,m=(1n<<BigInt(a))-1n;for(;d&&f<t;){let h=BigInt(e.view.getUint32(e.offset,!0)>>>p)&m;for(p+=a;p>=32;)p-=32,e.offset+=4,p&&(h|=BigInt(e.view.getUint32(e.offset,!0))<<BigInt(a-p)&m);let _=c+h;o+=_,n[f++]=o,d--}d&&(e.offset+=Math.ceil((d*a+p)/8))}else for(let p=0;p<s&&f<t;p++)o+=c,n[f++]=o}}}function ar(e,t,n){let r=D(e),i=D(e);D(e);let o=yn(e),f=0;n[f++]=o;let s=r/i,{view:c}=e;for(;f<t;){let l=yn(e),u=e.offset,a=u+i;for(let p=0;p<i&&f<t;p++){let d=c.getUint8(u+p),m=a+s*d/8,h=0;for(let _=0;_<s&&f<t;_++){let y=0,g=0;for(;g<d;){let A=Math.min(8-h,d-g);g<32&&(y|=(c.getUint8(a)>>>h&(1<<A)-1)<<g),g+=A,h+=A,h===8&&(h=0,a++)}o=o+l+y|0,n[f++]=o}a=m}e.offset=a}}function yn(e){let t=e.offset,n=D(e),r=e.offset-t===5?e.view.getUint8(t+4)>>>4&1:0;return(n>>>1|r<<31)^-(n&1)}function gt(e,t,n){let r=new Int32Array(t);he(e,t,r);for(let i=0;i<t;i++)n[i]=new Uint8Array(e.view.buffer,e.view.byteOffset+e.offset,r[i]),e.offset+=r[i]}var _n=32;function yt(e,t,n){let r=new Int32Array(t);he(e,t,r);let i=new Int32Array(t);he(e,t,i);let o=0;for(let u=0;u<t;u++){let a=r[u];a&&(o+=a+i[u])}let f=new Uint8Array(o),s=new Uint8Array(e.view.buffer,e.view.byteOffset,e.view.byteLength),c=0,{offset:l}=e;for(let u=0;u<t;u++){let a=r[u],p=i[u];if(a){let d=n[u-1],m=f.subarray(c,c+a+p);if(a<_n)for(let h=0;h<a;h++)m[h]=d[h];else m.set(d.subarray(0,a));if(p<_n)for(let h=0;h<p;h++)m[a+h]=s[l+h];else m.set(s.subarray(l,l+p),a);n[u]=m,c+=a+p}else n[u]=s.subarray(l,l+p);l+=p}e.offset=l}function H(e,t,n,r){r===void 0&&(r=e.view.getUint32(e.offset,!0),e.offset+=4);let i=e.offset,o=0;for(;o<n.length;){let f=D(e);if(f&1)o=cr(e,f,t,n,o);else{let s=f>>>1;lr(e,s,t,n,o),o+=s}}e.offset=i+r}function lr(e,t,n,r,i){let o=n+7>>3,f=0;for(let s=0;s<o;s++)f|=e.view.getUint8(e.offset++)<<(s<<3);for(let s=0;s<t;s++)r[i+s]=f}function cr(e,t,n,r,i){let o=t>>1<<3,f=(1<<n)-1,s=0;if(e.offset<e.view.byteLength)s=e.view.getUint8(e.offset++);else if(f)throw new Error(`parquet bitpack offset ${e.offset} out of range`);let c=8,l=0;for(;o;)l>8?(l-=8,c-=8,s>>>=8):c-l<n?(s|=e.view.getUint8(e.offset)<<c,e.offset++,c+=8):(i<r.length&&(r[i++]=s>>l&f),o--,l+=n);return i}function _t(e,t,n,r){let i=ur(n,r),o=new Uint8Array(t*i);for(let f=0;f<i;f++)for(let s=0;s<t;s++)o[s*i+f]=e.view.getUint8(e.offset++);if(n==="FLOAT")return new Float32Array(o.buffer);if(n==="DOUBLE")return new Float64Array(o.buffer);if(n==="INT32")return new Int32Array(o.buffer);if(n==="INT64")return new BigInt64Array(o.buffer);if(n==="FIXED_LEN_BYTE_ARRAY"){let f=new Array(t);for(let s=0;s<t;s++)f[s]=o.subarray(s*i,(s+1)*i);return f}throw new Error(`parquet byte_stream_split unsupported type: ${n}`)}function ur(e,t){switch(e){case"INT32":case"FLOAT":return 4;case"INT64":case"DOUBLE":return 8;case"FIXED_LEN_BYTE_ARRAY":if(!t)throw new Error("parquet byteWidth missing type_length");return t;default:throw new Error(`parquet unsupported type: ${e}`)}}function Be(e,t,n,r){if(n===0)return[];if(t==="BOOLEAN")return pr(e,n);if(t==="INT32")return dr(e,n);if(t==="INT64")return mr(e,n);if(t==="INT96")return hr(e,n);if(t==="FLOAT")return gr(e,n);if(t==="DOUBLE")return yr(e,n);if(t==="BYTE_ARRAY")return _r(e,n);if(t==="FIXED_LEN_BYTE_ARRAY"){if(!r)throw new Error("parquet missing fixed length");return wr(e,n,r)}else throw new Error(`parquet unhandled type: ${t}`)}function pr(e,t){let n=new Array(t);for(let r=0;r<t;r++){let i=e.offset+(r/8|0),o=r%8,f=e.view.getUint8(i);n[r]=(f&1<<o)!==0}return e.offset+=Math.ceil(t/8),n}function dr(e,t){let n=(e.view.byteOffset+e.offset)%4?new Int32Array(Ve(e.view.buffer,e.view.byteOffset+e.offset,t*4)):new Int32Array(e.view.buffer,e.view.byteOffset+e.offset,t);return e.offset+=t*4,n}function mr(e,t){let n=(e.view.byteOffset+e.offset)%8?new BigInt64Array(Ve(e.view.buffer,e.view.byteOffset+e.offset,t*8)):new BigInt64Array(e.view.buffer,e.view.byteOffset+e.offset,t);return e.offset+=t*8,n}function hr(e,t){let n=new Array(t);for(let r=0;r<t;r++){let i=e.view.getBigInt64(e.offset+r*12,!0),o=e.view.getInt32(e.offset+r*12+8,!0);n[r]=BigInt(o)<<64n|i}return e.offset+=t*12,n}function gr(e,t){let n=(e.view.byteOffset+e.offset)%4?new Float32Array(Ve(e.view.buffer,e.view.byteOffset+e.offset,t*4)):new Float32Array(e.view.buffer,e.view.byteOffset+e.offset,t);return e.offset+=t*4,n}function yr(e,t){let n=(e.view.byteOffset+e.offset)%8?new Float64Array(Ve(e.view.buffer,e.view.byteOffset+e.offset,t*8)):new Float64Array(e.view.buffer,e.view.byteOffset+e.offset,t);return e.offset+=t*8,n}function _r(e,t){let n=new Array(t);for(let r=0;r<t;r++){let i=e.view.getUint32(e.offset,!0);e.offset+=4,n[r]=new Uint8Array(e.view.buffer,e.view.byteOffset+e.offset,i),e.offset+=i}return n}function wr(e,t,n){let r=new Array(t);for(let i=0;i<t;i++)r[i]=new Uint8Array(e.view.buffer,e.view.byteOffset+e.offset,n),e.offset+=n;return r}function Ve(e,t,n){let r=new ArrayBuffer(n);return new Uint8Array(r).set(new Uint8Array(e,t,n)),r}var Ar=[0,255,65535,16777215,4294967295];function wn(e,t,n,r,i){for(let o=0;o<i;o++)n[r+o]=e[t+o]}function An(e,t){let n=e.byteLength,r=t.byteLength,i=0,o=0;for(;i<n;){let f=e[i];if(i++,f<128)break}if(r&&i>=n)throw new Error("invalid snappy length header");for(;i<n;){let f=e[i],s=0;if(i++,i>=n)throw new Error("missing eof marker");if((f&3)===0){let c=(f>>>2)+1;if(c>60){if(i+3>=n)throw new Error("snappy error literal pos + 3 >= inputLength");let l=c-60;c=e[i]+(e[i+1]<<8)+(e[i+2]<<16)+(e[i+3]<<24),c=(c&Ar[l])+1,i+=l}if(i+c>n)throw new Error("snappy error literal exceeds input length");wn(e,i,t,o,c),i+=c,o+=c}else{let c=0;switch(f&3){case 1:s=(f>>>2&7)+4,c=e[i]+(f>>>5<<8),i++;break;case 2:if(n<=i+1)throw new Error("snappy error end of input");s=(f>>>2)+1,c=e[i]+(e[i+1]<<8),i+=2;break;case 3:if(n<=i+3)throw new Error("snappy error end of input");s=(f>>>2)+1,c=e[i]+(e[i+1]<<8)+(e[i+2]<<16)+(e[i+3]<<24),i+=4;break;default:break}if(c===0||isNaN(c))throw new Error(`invalid offset ${c} pos ${i} inputLength ${n}`);if(c>o)throw new Error("cannot copy from before start of buffer");wn(t,o-c,t,o,s),o+=s}}if(o!==r)throw new Error("premature end of input")}function vn(e,t,{type:n,element:r,schemaPath:i}){let o=new DataView(e.buffer,e.byteOffset,e.byteLength),f={view:o,offset:0},s,c=vr(f,t,i),{definitionLevels:l,numNulls:u}=Er(f,t,i),a=t.num_values-u;if(t.encoding==="PLAIN")s=Be(f,n,a,r.type_length);else if(t.encoding==="PLAIN_DICTIONARY"||t.encoding==="RLE_DICTIONARY"||t.encoding==="RLE"){let p=n==="BOOLEAN"?1:o.getUint8(f.offset++);p?(s=new Array(a),n==="BOOLEAN"?(H(f,p,s),s=s.map(d=>!!d)):H(f,p,s,o.byteLength-f.offset)):s=new Uint8Array(a)}else if(t.encoding==="BYTE_STREAM_SPLIT")s=_t(f,a,n,r.type_length);else if(t.encoding==="ALP")s=ht(f,a,n);else if(t.encoding==="DELTA_BINARY_PACKED")s=n==="INT32"?new Int32Array(a):new BigInt64Array(a),he(f,a,s);else if(t.encoding==="DELTA_LENGTH_BYTE_ARRAY")s=new Array(a),gt(f,a,s);else if(t.encoding==="DELTA_BYTE_ARRAY")s=new Array(a),yt(f,a,s);else throw new Error(`parquet unsupported encoding: ${t.encoding}`);return{definitionLevels:l,repetitionLevels:c,dataPage:s}}function vr(e,t,n){let r=ft(n),i=Ze(r,t.num_values);return r&&H(e,He(r),i),i}function Er(e,t,n){let r=fe(n);if(!r)return{definitionLevels:new Uint8Array(0),numNulls:0};let i=Ze(r,t.num_values);H(e,He(r),i);let o=t.num_values;for(let f=0;f<i.length;f++)i[f]===r&&o--;return{definitionLevels:i,numNulls:o}}function We(e,t,n,r){let i,o=r?.[n];if(n==="UNCOMPRESSED")i=e;else if(o)i=o(e,t);else if(n==="SNAPPY")i=new Uint8Array(t),An(e,i);else throw new Error(`parquet unsupported compression codec: ${n}`);if(i?.length!==t)throw new Error(`parquet decompressed page length ${i?.length} does not match header ${t}`);return i}function En(e,t,n){let i={view:new DataView(e.buffer,e.byteOffset,e.byteLength),offset:0},{type:o,element:f,schemaPath:s,codec:c,compressors:l}=n,u=t.data_page_header_v2;if(!u)throw new Error("parquet data page header v2 is undefined");let a=Ir(i,u,s);i.offset=u.repetition_levels_byte_length;let p=xr(i,u,s),d=t.uncompressed_page_size-u.definition_levels_byte_length-u.repetition_levels_byte_length,m=e.subarray(i.offset);u.is_compressed!==!1&&d&&(m=We(m,d,c,l));let h=new DataView(m.buffer,m.byteOffset,m.byteLength),_={view:h,offset:0},y,g=u.num_values-u.num_nulls;if(p.length&&!J(s)){let A=fe(s);g=0;for(let E=0;E<p.length;E++)p[E]===A&&g++}if(u.encoding==="PLAIN")y=Be(_,o,g,f.type_length);else if(u.encoding==="RLE")y=new Array(g),H(_,1,y),y=y.map(A=>!!A);else if(u.encoding==="PLAIN_DICTIONARY"||u.encoding==="RLE_DICTIONARY"){let A=h.getUint8(_.offset++);y=new Array(g),H(_,A,y,d-1)}else if(u.encoding==="DELTA_BINARY_PACKED")y=o==="INT32"?new Int32Array(g):new BigInt64Array(g),he(_,g,y);else if(u.encoding==="DELTA_LENGTH_BYTE_ARRAY")y=new Array(g),gt(_,g,y);else if(u.encoding==="DELTA_BYTE_ARRAY")y=new Array(g),yt(_,g,y);else if(u.encoding==="BYTE_STREAM_SPLIT")y=_t(_,g,o,f.type_length);else if(u.encoding==="ALP")y=ht(_,g,o);else throw new Error(`parquet unsupported encoding: ${u.encoding}`);return{definitionLevels:p,repetitionLevels:a,dataPage:y}}function Ir(e,t,n){let r=ft(n),i=Ze(r,t.num_values);return r&&H(e,He(r),i,t.repetition_levels_byte_length),i}function xr(e,t,n){let r=fe(n),i=Ze(r,t.num_values);return r&&H(e,He(r),i,t.definition_levels_byte_length),i}function He(e){return 32-Math.clz32(e)}function Ze(e,t){return e>255?new Uint32Array(t):new Uint8Array(e?t:0)}function wt(e,{groupStart:t,selectStart:n,selectEnd:r},i,o){let{pathInSchema:f,schemaPath:s}=i,c=J(s),l=[],u=[],a=[],p=o&&fe(s),d=[],m=[],h=[],_=0;function y(v){if(!o||v===_)return;let w={data:d,skipped:_,definitionLevels:Je(m),repetitionLevels:Je(h)},I=new Map([[f.join("."),w]]),L=ze(s[1],I,i.parsers,_,v,s);o({pathInSchema:f,columnData:L,rowStart:t+_,rowEnd:t+v}),_=v,d=[],m=[],h=[]}let g,A=0,E=0;for(;(c?A<r:e.offset<e.view.byteLength-1)&&!(e.offset>=e.view.byteLength-1);){let v=br(e);if(v.type==="DICTIONARY_PAGE"){let{data:I}=In(e,v,i,g,0);I&&(g=rt(I,i));continue}let w=In(e,v,i,g,n-A);if(w.skipped)l.length||(E+=w.skipped,_=E),A+=w.skipped;else if(c&&w.data?.length)l.push(w.data),A+=w.data.length,o?.({pathInSchema:f,columnData:w.data,rowStart:t+A-w.data.length,rowEnd:t+A});else if(w.data&&w.definitionLevels&&w.repetitionLevels){l.push(w.data),u.push(w.definitionLevels),a.push(w.repetitionLevels);let I=w.repetitionLevels.length?0:w.definitionLevels.length||w.data.length;for(let L=0;L<w.repetitionLevels.length;L++)w.repetitionLevels[L]||I++;if(A+=I,o){let{data:L,definitionLevels:B,repetitionLevels:T}=w,S=v.type==="DATA_PAGE"&&e.offset<e.view.byteLength-1?T.lastIndexOf(0):-1;if(S>=0){let U=L.length;for(let R=S;R<B.length;R++)B[R]===p&&U--;d.push(L.slice(0,U)),m.push(B.subarray(0,S)),h.push(T.subarray(0,S)),y(A-1),d.push(L.slice(U)),m.push(B.subarray(S)),h.push(T.subarray(S))}else d.push(L),m.push(B),h.push(T),(!T.length||v.type==="DATA_PAGE_V2")&&y(A)}}}return c?{data:l,skipped:E}:(y(A),{data:l,skipped:E,numRows:A-E,definitionLevels:Je(u),repetitionLevels:Je(a)})}function Je(e){if(e.length===1)return e[0];let t=0;for(let i of e)t+=i.length;let n=e[0]instanceof Uint32Array?new Uint32Array(t):new Uint8Array(t),r=0;for(let i of e)n.set(i,r),r+=i.length;return n}function In(e,t,n,r,i){let{type:o,element:f,schemaPath:s,codec:c,compressors:l}=n,u=new Uint8Array(e.view.buffer,e.view.byteOffset+e.offset,t.compressed_page_size);if(e.offset+=t.compressed_page_size,t.type==="DATA_PAGE"){let a=t.data_page_header;if(!a)throw new Error("parquet data page header is undefined");if(i>a.num_values&&J(s))return{skipped:a.num_values};let p=We(u,Number(t.uncompressed_page_size),c,l),{definitionLevels:d,repetitionLevels:m,dataPage:h}=vn(p,a,n),_=nt(h,r,a.encoding,n);return xn(_,d,m,s)}else if(t.type==="DATA_PAGE_V2"){let a=t.data_page_header_v2;if(!a)throw new Error("parquet data page header v2 is undefined");if(i>a.num_rows)return{skipped:a.num_rows};let{definitionLevels:p,repetitionLevels:d,dataPage:m}=En(u,t,n),h=nt(m,r,a.encoding,n);return xn(h,p,d,s)}else if(t.type==="DICTIONARY_PAGE"){let a=t.dictionary_page_header;if(!a)throw new Error("parquet dictionary page header is undefined");let p=We(u,Number(t.uncompressed_page_size),c,l),d={view:new DataView(p.buffer,p.byteOffset,p.byteLength),offset:0};return{skipped:0,data:Be(d,o,a.num_values,f.type_length)}}else throw new Error(`parquet unsupported page type: ${t.type}`)}function xn(e,t,n,r){if(!J(r))return{skipped:0,data:e,definitionLevels:t,repetitionLevels:n};if(e.length===t.length||!t.length)return{skipped:0,data:e};let i=new Array(t.length),o=0;for(let f=0;f<i.length;f++)i[f]=t[f]?e[o++]:null;return{skipped:0,data:i}}function br(e){let t=k(e),n=Me[t.field_1],r=t.field_2,i=t.field_3,o=t.field_4,f=t.field_5&&{num_values:t.field_5.field_1,encoding:z[t.field_5.field_2],definition_level_encoding:z[t.field_5.field_3],repetition_level_encoding:z[t.field_5.field_4],statistics:bn(t.field_5.field_5)},s=t.field_6,c=t.field_7&&{num_values:t.field_7.field_1,encoding:z[t.field_7.field_2],is_sorted:t.field_7.field_3},l=t.field_8&&{num_values:t.field_8.field_1,num_nulls:t.field_8.field_2,num_rows:t.field_8.field_3,encoding:z[t.field_8.field_4],definition_levels_byte_length:t.field_8.field_5,repetition_levels_byte_length:t.field_8.field_6,is_compressed:t.field_8.field_7===void 0?!0:t.field_8.field_7,statistics:bn(t.field_8.field_8)};return{type:n,uncompressed_page_size:r,compressed_page_size:i,crc:o,data_page_header:f,index_page_header:s,dictionary_page_header:c,data_page_header_v2:l}}function bn(e){return e&&{max:e.field_1,min:e.field_2,null_count:e.field_3,distinct_count:e.field_4,max_value:e.field_5,min_value:e.field_6,is_max_value_exact:e.field_7,is_min_value_exact:e.field_8}}function Bn(e,t){let n=[],r=t.chunks.filter(f=>"pageLocations"in f||"offsetIndex"in f),i=Promise.all(r.map(async f=>{if("pageLocations"in f)return Ln(t,f,f.pageLocations);if(!("offsetIndex"in f))throw new Error("parquet expected offset index");let s=await e.file.slice(f.offsetIndex.startByte,f.offsetIndex.endByte),c=xe({view:new DataView(s),offset:0}).page_locations;return Ln(t,f,c)})).then(f=>{let s=f.flatMap(l=>l.fetches);return{file:de(e.file,{fetches:pe(s,0,ue)}),selections:f}}),o=0;for(let f of t.chunks){let{path_in_schema:s}=f.columnMetadata,{schemaPath:c}=f,l={pathInSchema:s,element:c[c.length-1].element,schemaPath:c,...e,...f.columnMetadata,parsers:{...V,...e.parsers}},{startByte:u,endByte:a}=f.range;if("pageLocations"in f||"offsetIndex"in f){let p=o++;n.push({pathInSchema:s,data:i.then(({file:d,selections:m})=>Lr({...e,file:d},t,m[p],l))})}else n.push({pathInSchema:s,data:Promise.resolve(e.file.slice(u,a)).then(p=>{let d={view:new DataView(p),offset:0};return wt(d,t,l,e.onPage)})})}return{groupStart:t.groupStart,groupRows:t.groupRows,selectStart:t.selectStart,selectEnd:t.selectEnd,asyncColumns:n}}function Ln(e,t,n){let{data_page_offset:r,dictionary_page_offset:i}=t.columnMetadata,{selectStart:o,selectEnd:f}=e,{startByte:s,endByte:c}=t.range,l=-1,u=i||r<n[0].offset;for(let p=0;p<n.length;p++){let d=n[p],m=Number(d.first_row_index),h=p+1<n.length?Number(n[p+1].first_row_index):e.groupRows;l<0&&h>o&&(s=Number(d.offset),l=m),m<f&&(c=Number(d.offset)+d.compressed_page_size)}if(l<0&&(l=0),!u)return{skipped:l,fetches:[{startByte:s,endByte:c}]};if(!l)return{skipped:l,fetches:[{startByte:t.range.startByte,endByte:c}]};let a={startByte:t.range.startByte,endByte:Number(n[0].offset)};return{skipped:l,fetches:[a,{startByte:s,endByte:c}]}}async function Lr(e,t,{skipped:n,fetches:r},i){let o;if(r.length>1){let[l,u]=r,a=l.endByte-l.startByte,[p,d]=await Promise.all([e.file.slice(l.startByte,l.endByte),e.file.slice(u.startByte,u.endByte)]),m=new Uint8Array(a+d.byteLength);m.set(new Uint8Array(p,0,a)),m.set(new Uint8Array(d),a),o=new DataView(m.buffer)}else o=new DataView(await e.file.slice(r[0].startByte,r[0].endByte));let f={view:o,offset:0},s=n?{...t,groupStart:t.groupStart+n,selectStart:t.selectStart-n,selectEnd:t.selectEnd-n}:t,c=wt(f,s,i,e.onPage);return{...c,skipped:n+c.skipped}}async function At({asyncColumns:e},t,n,r,i){let o=await Promise.all(e.map(m=>m.data)),f=e.map((m,h)=>h);if(i!=="object"){let m=e.map(_=>_.pathInSchema[0]).filter(_=>!r||r.includes(_));f=(r??m).map(_=>{let y=e.findIndex(g=>g.pathInSchema[0]===_);if(y<0)throw new Error(`parquet column not found: ${_}`);return y})}let s=f.map(m=>e[m].pathInSchema[0]),c=f.length,l=f.map(()=>[]),u=f.map(m=>o[m].skipped),a=f.map(()=>-1),p=Array(n-t),d=t;for(;d<n;){let m=n;for(let h=0;h<c;h++){let{data:_}=o[f[h]];for(;d>=u[h]+l[h].length&&a[h]<_.length-1;)u[h]+=l[h].length,l[h]=_[++a[h]];let y=u[h]+l[h].length;y>d&&y<m&&(m=y)}if(i==="object")for(let h=d;h<m;h++){let _={};for(let y=0;y<c;y++)_[s[y]]=l[y][h-u[y]];p[h-t]=_}else for(let h=d;h<m;h++){let _=Array(e.length);for(let y=0;y<c;y++)_[y]=l[y][h-u[y]];p[h-t]=_}d=m}return p}function vt(e,t,n){let{asyncColumns:r}=e,i={...V,...n},o=[];for(let f of t.children){let s=r.filter(c=>c.pathInSchema[0]===f.element.name);if(s.length){if(J([t,f])){o.push(s[0]);continue}o.push({pathInSchema:f.path,data:Promise.all(s.map(c=>c.data)).then(c=>{let l=new Map,u=e.selectStart??0,a=e.selectEnd??1/0;for(let p=0;p<s.length;p++){let d=c[p];l.set(s[p].pathInSchema.join("."),d),u=Math.max(u,d.skipped),a=Math.min(a,d.skipped+(d.numRows??0))}return{data:[ze(f,l,i,u,a)],skipped:u}})})}}return{...e,asyncColumns:o}}async function Tn(e){let t=await Br(e);return{options:t,plan:nn(t)}}async function Br(e){let t=e.metadata??await Ie(e.file,e),n=q(t).children.map(f=>f.element.name),i=ke(e.filter).filter(f=>!n.includes(f));if(i.length)throw new Error(`parquet filter columns not found: ${i.join(", ")}`);if(e.columns){let f=e.columns.filter(s=>!n.includes(s));if(f.length)throw new Error(`parquet column not found: ${f[0]}`)}let o={...e,metadata:t};return o=await Tr(o),o=await Rr(o),o}function Rn(e,t){let n={...e,file:de(e.file,t)};return t.groups.map(r=>Bn(n,r))}async function Tr(e){if(!e.useBloomFilters||!e.filter||!e.metadata)return e;let t=q(e.metadata),n={};for(let i of t.children)n[i.element.name]=i.element;let r=await fn({file:e.file,metadata:e.metadata,filter:e.filter,filterStrict:e.filterStrict,rowStart:e.rowStart,rowEnd:e.rowEnd});return{...e,bloomFiltersByGroup:r,schemaElements:n}}async function Rr(e){if(!e.usePageIndex||!e.filter||!e.metadata)return e;let{pageRangesByGroup:t,pageLocationsByGroup:n}=await sn({file:e.file,metadata:e.metadata,filter:e.filter,filterStrict:e.filterStrict,rowStart:e.rowStart,rowEnd:e.rowEnd,columns:e.columns,bloomFiltersByGroup:e.bloomFiltersByGroup,schemaElements:e.schemaElements,parsers:e.parsers});return{...e,pageRangesByGroup:t,pageLocationsByGroup:n}}var Sn=Symbol("rowIndex");async function It(e){e.metadata??=await Ie(e.file,e);let{rowStart:t=0,rowEnd:n,columns:r,onChunk:i,onComplete:o,rowFormat:f,filter:s,filterStrict:c=!0}=e;if(s&&f!=="object")throw new Error('parquet filter requires rowFormat: "object"');if(e.includeRowIndex&&f!=="object")throw new Error('parquet includeRowIndex requires rowFormat: "object"');let l=ke(s),u=r;if(r&&l.length){let g=new Set(r),A=l.filter(E=>!g.has(E));A.length&&(u=[...r,...A])}let a=u===r?e:{...e,columns:u},p=await Tn(a),d=p.options,m=u!==r,h=Rn(d,p.plan);if(!o&&!i){await Et(h);return}if(!d.metadata)throw new Error("parquet requires metadata");let _=q(d.metadata),y=h.map(g=>vt(g,_,e.parsers));if(i)for(let g of y)for(let A of g.asyncColumns)A.data.then(({data:E,skipped:v})=>{let w=g.groupStart+v;for(let I of E)i({columnName:A.pathInSchema[0],columnData:I,rowStart:w,rowEnd:w+I.length}),w+=I.length},()=>{});if(o){await Et(y);let g=[];for(let A of y){let E=A.selectStart??Math.max(t-A.groupStart,0),v=A.selectEnd??Math.min((n??1/0)-A.groupStart,A.groupRows),w=f==="object"?await At(A,E,v,u,"object"):await At(A,E,v,r,"array");if(e.includeRowIndex)for(let I=0;I<w.length;I++)Object.defineProperty(w[I],Sn,{value:A.groupStart+E+I});if(s){for(let I of w)if(X(I,s,c)){if(m&&r)for(let L of l)r.includes(L)||delete I[L];g.push(I)}}else Ht(g,w)}o(g)}else await Et(y)}async function Et(e){let t=e.flatMap(i=>i.asyncColumns.map(o=>o.data)),r=(await Promise.allSettled(t)).find(i=>i.status==="rejected");if(r)throw r.reason}var Sr=ArrayBuffer,O=Uint8Array,Ke=Uint16Array,Or=Int16Array;var Xe=Int32Array,xt=function(e,t,n){if(O.prototype.slice)return O.prototype.slice.call(e,t,n);(t==null||t<0)&&(t=0),(n==null||n>e.length)&&(n=e.length);var r=new O(n-t);return r.set(e.subarray(t,n)),r},Re=function(e,t,n,r){if(O.prototype.fill)return O.prototype.fill.call(e,t,n,r);for((n==null||n<0)&&(n=0),(r==null||r>e.length)&&(r=e.length);n<r;++n)e[n]=t;return e},Pr=function(e,t,n,r){if(O.prototype.copyWithin)return O.prototype.copyWithin.call(e,t,n,r);for((n==null||n<0)&&(n=0),(r==null||r>e.length)&&(r=e.length);n<r;)e[t++]=e[n++]};var Nr=["invalid zstd data","window size too large (>2046MB)","invalid block type","FSE accuracy too high","match distance too far back","unexpected EOF"],P=function(e,t,n){var r=new Error(t||Nr[e]);if(r.code=e,Error.captureStackTrace&&Error.captureStackTrace(r,P),!n)throw r;return r},On=function(e,t,n){for(var r=0,i=0;r<n;++r)i|=e[t++]<<(r<<3);return i},Ur=function(e,t){return(e[t]|e[t+1]<<8|e[t+2]<<16|e[t+3]<<24)>>>0},Mr=function(e,t){var n=e[0]|e[1]<<8|e[2]<<16;if(n==3126568&&e[3]==253){var r=e[4],i=r>>5&1,o=r>>2&1,f=r&3,s=r>>6;r&8&&P(0);var c=6-i,l=f==3?4:f,u=On(e,c,l);c+=l;var a=s?1<<s:i,p=On(e,c,a)+(s==1&&256),d=p;if(!i){var m=1<<10+(e[5]>>3);d=m+(m>>3)*(e[5]&7)}d>2145386496&&P(1);var h=new O((t==1?p||d:t?0:d)+12);return h[0]=1,h[4]=4,h[8]=8,{b:c+a,y:0,l:0,d:u,w:t&&t!=1?t:h.subarray(12),e:d,o:new Xe(h.buffer,0,3),u:p,c:o,m:Math.min(131072,d)}}else if((n>>4|e[3]<<20)==25481893)return Ur(e,4)+8;P(0)},ie=function(e){for(var t=0;1<<t<=e;++t);return t-1},Se=function(e,t,n){var r=(t<<3)+4,i=(e[t]&15)+5;i>n&&P(3);for(var o=1<<i,f=o,s=-1,c=-1,l=-1,u=o,a=new Sr(512+(o<<2)),p=new Or(a,0,256),d=new Ke(a,0,256),m=new Ke(a,512,o),h=512+(o<<1),_=new O(a,h,o),y=new O(a,h+o);s<255&&f>0;){var g=ie(f+1),A=r>>3,E=(1<<g+1)-1,v=(e[A]|e[A+1]<<8|e[A+2]<<16)>>(r&7)&E,w=(1<<g)-1,I=E-f-1,L=v&w;if(L<I?(r+=g,v=L):(r+=g+1,v>w&&(v-=I)),p[++s]=--v,v==-1?(f+=v,_[--u]=s):f-=v,!v)do{var B=r>>3;c=(e[B]|e[B+1]<<8)>>(r&7)&3,r+=2,s+=c}while(c==3)}(s>255||f)&&P(0);for(var T=0,S=(o>>1)+(o>>3)+3,U=o-1,R=0;R<=s;++R){var b=p[R];if(b<1){d[R]=-b;continue}for(l=0;l<b;++l){_[T]=R;do T=T+S&U;while(T>=u)}}for(T&&P(0),l=0;l<o;++l){var x=d[_[l]]++,N=y[l]=i-ie(x);m[l]=(x<<N)-o}return[r+7>>3,{b:i,s:_,n:y,t:m}]},Dr=function(e,t){var n=0,r=-1,i=new O(292),o=e[t],f=i.subarray(0,256),s=i.subarray(256,268),c=new Ke(i.buffer,268);if(o<128){var l=Se(e,t+1,6),u=l[0],a=l[1];t+=o;var p=u<<3,d=e[t];d||P(0);for(var m=0,h=0,_=a.b,y=_,g=(++t<<3)-8+ie(d);g-=_,!(g<p);){var A=g>>3;if(m+=(e[A]|e[A+1]<<8)>>(g&7)&(1<<_)-1,f[++r]=a.s[m],g-=y,g<p)break;A=g>>3,h+=(e[A]|e[A+1]<<8)>>(g&7)&(1<<y)-1,f[++r]=a.s[h],_=a.n[m],m=a.t[m],y=a.n[h],h=a.t[h]}++r>255&&P(0)}else{for(r=o-127;n<r;n+=2){var E=e[++t];f[n]=E>>4,f[n+1]=E&15}++t}var v=0;for(n=0;n<r;++n){var w=f[n];w>11&&P(0),v+=w&&1<<w-1}var I=ie(v)+1,L=1<<I,B=L-v;for(B&B-1&&P(0),f[r++]=ie(B)+1,n=0;n<r;++n){var w=f[n];++s[f[n]=w&&I+1-w]}var T=new O(L<<1),S=T.subarray(0,L),U=T.subarray(L);for(c[I]=0,n=I;n>0;--n){var R=c[n];Re(U,n,R,c[n-1]=R+s[n]*(1<<I-n))}for(c[0]!=L&&P(0),n=0;n<r;++n){var b=f[n];if(b){var x=c[b];Re(S,n,x,c[b]=x+(1<<I-b))}}return[t,{n:U,b:I,s:S}]},Fr=Se(new O([81,16,99,140,49,198,24,99,12,33,196,24,99,102,102,134,70,146,4]),0,6)[1],Cr=Se(new O([33,20,196,24,99,140,33,132,16,66,8,33,132,16,66,8,33,68,68,68,68,68,68,68,68,36,9]),0,6)[1],$r=Se(new O([32,132,16,66,102,70,68,68,68,68,36,73,2]),0,5)[1],Pn=function(e,t){for(var n=e.length,r=new Xe(n),i=0;i<n;++i)r[i]=t,t+=1<<e[i];return r},bt=new O(new Xe([0,0,0,0,16843009,50528770,134678020,202050057,269422093]).buffer,0,36),qr=Pn(bt,0),Lt=new O(new Xe([0,0,0,0,0,0,0,0,16843009,50528770,117769220,185207048,252579084,16]).buffer,0,53),Yr=Pn(Lt,3),Te=function(e,t,n){var r=e.length,i=t.length,o=e[r-1],f=(1<<n.b)-1,s=-n.b;o||P(0);for(var c=0,l=n.b,u=(r<<3)-8+ie(o)-l,a=-1;u>s&&a<i;){var p=u>>3,d=(e[p]|e[p+1]<<8|e[p+2]<<16)>>(u&7);c=(c<<l|d)&f,t[++a]=n.s[c],u-=l=n.n[c]}(u!=s||a+1!=i)&&P(0)},kr=function(e,t,n){var r=6,i=t.length,o=i+3>>2,f=o<<1,s=o+f;Te(e.subarray(r,r+=e[0]|e[1]<<8),t.subarray(0,o),n),Te(e.subarray(r,r+=e[2]|e[3]<<8),t.subarray(o,f),n),Te(e.subarray(r,r+=e[4]|e[5]<<8),t.subarray(f,s),n),Te(e.subarray(r),t.subarray(s),n)},Gr=function(e,t,n){var r,i=t.b,o=e[i],f=o>>1&3;t.l=o&1;var s=o>>3|e[i+1]<<5|e[i+2]<<13,c=(i+=3)+s;if(f==1)return i>=e.length?void 0:(t.b=i+1,n?(Re(n,e[i],t.y,t.y+=s),n):Re(new O(s),e[i]));if(!(c>e.length)){if(f==0)return t.b=c,n?(n.set(e.subarray(i,c),t.y),t.y+=s,n):xt(e,i,c);if(f==2){var l=e[i],u=l&3,a=l>>2&3,p=l>>4,d=0,m=0;u<2?a&1?p|=e[++i]<<4|(a&2&&e[++i]<<12):p=l>>3:(m=a,a<2?(p|=(e[++i]&63)<<4,d=e[i]>>6|e[++i]<<2):a==2?(p|=e[++i]<<4|(e[++i]&3)<<12,d=e[i]>>2|e[++i]<<6):(p|=e[++i]<<4|(e[++i]&63)<<12,d=e[i]>>6|e[++i]<<2|e[++i]<<10)),++i;var h=n?n.subarray(t.y,t.y+t.m):new O(t.m),_=h.length-p;if(u==0)h.set(e.subarray(i,i+=p),_);else if(u==1)Re(h,e[i++],_);else{var y=t.h;if(u==2){var g=Dr(e,i);d+=i-(i=g[0]),t.h=y=g[1]}else y||P(0);(m?kr:Te)(e.subarray(i,i+=d),h.subarray(_),y)}var A=e[i++];if(A){A==255?A=(e[i++]|e[i++]<<8)+32512:A>127&&(A=A-128<<8|e[i++]);var E=e[i++];E&3&&P(0);for(var v=[Cr,$r,Fr],w=2;w>-1;--w){var I=E>>(w<<1)+2&3;if(I==1){var L=new O([0,0,e[i++]]);v[w]={s:L.subarray(2,3),n:L.subarray(0,1),t:new Ke(L.buffer,0,1),b:0}}else I==2?(r=Se(e,i,9-(w&1)),i=r[0],v[w]=r[1]):I==3&&(t.t||P(0),v[w]=t.t[w])}var B=t.t=v,T=B[0],S=B[1],U=B[2],R=e[c-1];R||P(0);var b=(c<<3)-8+ie(R)-U.b,x=b>>3,N=0,C=(e[x]|e[x+1]<<8)>>(b&7)&(1<<U.b)-1;x=(b-=S.b)>>3;var $=(e[x]|e[x+1]<<8)>>(b&7)&(1<<S.b)-1;x=(b-=T.b)>>3;var Y=(e[x]|e[x+1]<<8)>>(b&7)&(1<<T.b)-1;for(++A;--A;){var Z=U.s[C],Q=U.n[C],oe=T.s[Y],Oe=T.n[Y],Pe=S.s[$],ee=S.n[$];x=(b-=Pe)>>3;var ge=1<<Pe,j=ge+((e[x]|e[x+1]<<8|e[x+2]<<16|e[x+3]<<24)>>>(b&7)&ge-1);x=(b-=Lt[oe])>>3;var ye=Yr[oe]+((e[x]|e[x+1]<<8|e[x+2]<<16)>>(b&7)&(1<<Lt[oe])-1);x=(b-=bt[Z])>>3;var Ne=qr[Z]+((e[x]|e[x+1]<<8|e[x+2]<<16)>>(b&7)&(1<<bt[Z])-1);if(x=(b-=Q)>>3,C=U.t[C]+((e[x]|e[x+1]<<8)>>(b&7)&(1<<Q)-1),x=(b-=Oe)>>3,Y=T.t[Y]+((e[x]|e[x+1]<<8)>>(b&7)&(1<<Oe)-1),x=(b-=ee)>>3,$=S.t[$]+((e[x]|e[x+1]<<8)>>(b&7)&(1<<ee)-1),j>3)t.o[2]=t.o[1],t.o[1]=t.o[0],t.o[0]=j-=3;else{var Ue=j-(Ne!=0);Ue?(j=Ue==3?t.o[0]-1:t.o[Ue],Ue>1&&(t.o[2]=t.o[1]),t.o[1]=t.o[0],t.o[0]=j):j=t.o[0]}for(var w=0;w<Ne;++w)h[N+w]=h[_+w];N+=Ne,_+=Ne;var _e=N-j;if(_e<0){var we=-_e,Un=t.e+_e;we>ye&&(we=ye);for(var w=0;w<we;++w)h[N+w]=t.w[Un+w];N+=we,ye-=we,_e=0}for(var w=0;w<ye;++w)h[N+w]=h[_e+w];N+=ye}if(N!=_)for(;_<h.length;)h[N++]=h[_++];else N=h.length;n?t.y+=N:h=xt(h,0,N)}else if(n){if(t.y+=p,_)for(var w=0;w<p;++w)h[w]=h[_+w]}else _&&(h=xt(h,_));return t.b=c,h}P(2)}},jr=function(e,t){if(e.length==1)return e[0];for(var n=new O(t),r=0,i=0;r<e.length;++r){var o=e[r];n.set(o,i),i+=o.length}return n};function Nn(e,t){for(var n=[],r=+!t,i=0,o=0;e.length;){var f=Mr(e,r||t);if(typeof f=="object"){for(r?(t=null,f.w.length==f.u&&(n.push(t=f.w),o+=f.u)):(n.push(t),f.e=0);!f.l;){var s=Gr(e,f,t);s||P(5),t?f.e=f.y:(n.push(s),o+=s.length,Pr(f.w,0,s.length),f.w.set(s,f.w.length-s.length))}i=f.b+f.c*4}else i=f;e=e.subarray(i)}return jr(n,o)}window.stockParquet={metadata:Ee,read:e=>It({...e,compressors:{ZSTD:t=>Nn(t)}})};})();
+</script>
+<script>'use strict';
+// Parquet partition byte lengths only. No quotes.
+const tapeSizes={"20260806":{"30":[303247248,46456469],"60":[268579787,231371683],"68":[130602307],"00":[282082847,195439306]},
+"20260807":{"30":[271847812,79235500],"60":[243368610,231379693],"68":[130697760],"00":[273529689,181334148],"01":[571458]},
+"20260810":{"30":[284805173,61202726],"60":[252316918,232002465],"68":[134541279],"00":[268296596,200458252]},
+"20260811":{"30":[309175602,7617775],"60":[251965876,207991370],"68":[119704339],"00":[266470041,175962374]},
+"20260812":{"30":[292448452,1319664],"60":[252819648,167903182],"68":[111049074],"00":[191801765]},
+"20260813":{"30":[306623356,30052786],"60":[268610564,207739505],"68":[127521484],"00":[281116860,187883950]},
+"20260814":{"30":[296671893,2129896],"60":[251553807,175434779],"68":[110635595],"00":[265400597,146142953]},
+"20260817":{"30":[312052848,2171478],"60":[254964007,172137784],"68":[130466830],"00":[268432357,149189794]},
+"20260818":{"30":[286265318,31294020],"60":[251850991,201751079],"68":[130679231],"00":[264720484,177070593]},
+"20260819":{"30":[272544903,54721446],"60":[242436750,232750732],"68":[132852009],"00":[252412159,184991174],"01":[754489]},
+"20260820":{"30":[273935864,1886417],"60":[248029124,172302361],"68":[113975811],"00":[274940200,94072504],"01":[1023568]},
+"20260821":{"30":[279833369,1868339],"60":[251354932,146501251],"68":[110043795],"00":[267771691,99010258]},
+"20260824":{"30":[294977327,2507785],"60":[252400327,183497660],"68":[118386700],"00":[285800964,110902906]},
+"20260825":{"30":[287437690],"60":[267948043,145490364],"68":[107177253],"00":[284572799,97623237]},
+"20260826":{"30":[247587421],"60":[247470038,144038268],"68":[89789852],"00":[251001095,104918488]},
+"20260827":{"30":[295443655,1957011],"60":[250376587,183766195],"68":[113132434],"00":[262321175,133594179]},
+"20260828":{"30":[294116845,2019626],"60":[265998955,167937104],"68":[107879723],"00":[279320748,120289534]},
+"20260831":{"30":[303850248,2055678],"60":[254125996,210548960],"68":[117671596],"00":[267342454,148136937]},
+"20260901":{"30":[300788536,1949453],"60":[253882893,220096140],"68":[106129071],"00":[266291826,161598378]},
+"20260902":{"30":[266959776,963152],"60":[254308128,181101876],"68":[91168279],"00":[267533721,126410091]},
+"20260903":{"30":[262184516],"60":[251332849,165739663],"68":[87419256],"00":[265517583,114460284]},
+"20260904":{"30":[294751884,2019095],"60":[252979947,198105625],"68":[100176805],"00":[264010774,159347583]},
+"20260907":{"30":[277559259,1132500],"60":[254787117,168210865],"68":[103037525],"00":[280956693,103952939]},
+"20260908":{"30":[270735349],"60":[282163611,156937880],"68":[95482107],"00":[261919651,138457959]},
+"20260909":{"30":[258844920],"60":[250581508,186864990],"68":[88933475],"00":[291683098,105701563]},
+"20260910":{"30":[233664186],"60":[250760657,163874222],"68":[79565158],"00":[278129058,87842132]},
+"20260911":{"30":[274826757],"60":[252263514,227373784],"68":[104149868],"00":[264809936,152598735]},
+"20260914":{"30":[248654042],"60":[266440197,139111315],"68":[92534479],"00":[298415115,52429601]},
+"20260915":{"30":[237750973],"60":[268675093,112849342],"68":[87092329],"00":[280228618,67170734]},
+"20260916":{"30":[258746944,1105530],"60":[267839707,133707798],"68":[105459874],"00":[298720168,65342829]},
+"20260917":{"30":[233407830],"60":[255652967,131936656],"68":[87108375],"00":[269997116,81755375],"01":[1168034]},
+"20260918":{"30":[277307207],"60":[267256064,144738309],"68":[116203771],"00":[297161997,79926744]},
+"20260921":{"30":[288312316,1105036],"60":[264782999,154928282],"68":[112924757],"00":[281482984,112598746]},
+"20260922":{"30":[292806661,2410166],"60":[264991887,159911769],"68":[118352083],"00":[263581384,134210705]},
+"20260923":{"30":[260193912,1130427],"60":[266675512,118748511],"68":[103779141],"00":[280604158,79507397]},
+"20260924":{"30":[249447145],"60":[266507293,108845855],"68":[99973006],"00":[281474335,64551898]},
+"20260928":{"30":[272387546],"60":[266071365,124914254],"68":[110520099],"00":[300033900,64212667]},
+"20260929":{"30":[213723276],"60":[240304689,80764095],"68":[81849010],"00":[264724479,26863613],"01":[936687]},
+"20260930":{"30":[234124139],"60":[285714782,53009105],"68":[91550517],"00":[283121378,29016662]},
+"20261008":{"30":[243704752,968862],"60":[252917948,120485986],"68":[102916340],"00":[264611328,64546929],"01":[984881]},
+"20261009":{"30":[291627723,33653460],"60":[266865655,195504577],"68":[125911839],"00":[303206110,119074749]},
+"20261012":{"30":[267133229],"60":[264634501,136086012],"68":[97593488],"00":[283835265,72312314]},
+"20261013":{"30":[301984958,1615243],"60":[265706888,156888580],"68":[108111077],"00":[285810463,87111109]},
+"20261014":{"30":[247785892],"60":[248699424,134968316],"68":[86258640],"00":[266988932,64143324]},
+"20261015":{"30":[276892575,191639],"60":[270468285,155471553],"68":[103226431],"00":[286809816,78838478]},
+"20261016":{"30":[277001589],"60":[265200941,139811639],"68":[100992172],"00":[284684766,77461383]},
+"20261019":{"30":[269036481],"60":[266144913,125560488],"68":[104415417],"00":[285668530,66660575]},
+"20261020":{"30":[260101024],"60":[267286893,108975226],"68":[104368151],"00":[286131488,44695400]},
+"20261021":{"30":[235768491],"60":[253929147,71836368],"68":[82286944],"00":[264465161,36891713],"01":[1332561]},
+"20261022":{"30":[272075191],"60":[269222904,119577120],"68":[97158639],"00":[284581098,73028903]},
+"20261023":{"30":[293513485,77282504],"60":[271329670,213396286],"68":[136104171],"00":[290627121,164058519]},
+"20261026":{"30":[295035219,2176910],"60":[265991758,129145966],"68":[116337297],"00":[285572407,87507975]},
+"20261027":{"30":[274214827,995691],"60":[269353975,105988202],"68":[102467980],"00":[268628568,90663051]},
+"20261028":{"30":[289459349,1657912],"60":[282056687,116262916],"68":[107431225],"00":[290398330,77012333]},
+"20261029":{"30":[275899535,818962],"60":[282393061,114679270],"68":[103365748],"00":[290817207,74222289]},
+"20261030":{"30":[302947019,14572954],"60":[284208209,163782487],"68":[118223604],"00":[307745421,94916923]},
+"20261102":{"30":[291491902,59805862],"60":[290151899,236665467],"68":[134176399],"00":[295473434,136457954]},
+"20261103":{"30":[306187745,2089375],"60":[268154057,193458825],"68":[119714664],"00":[269073324,118984261]},
+"20261104":{"30":[313112264,55759389],"60":[256798074,258696619,858963],"68":[148362571],"00":[288175795,165310498]},
+"20261105":{"30":[275738141,52305402],"60":[267226858,188255175],"68":[129982054],"00":[259308199,152356613]},
+"20261106":{"30":[292776992],"60":[268102002,133852090],"68":[116726632],"00":[283140263,85048893]},
+"20261109":{"30":[270903797],"60":[270258546,106851502],"68":[102475150],"00":[284599319,57085536]},
+"20261110":{"30":[267342881,190367],"60":[271684544,81836101],"68":[96566982],"00":[281923795,55025015]},
+"20261111":{"30":[282796926,2233024],"60":[269418255,102783035],"68":[100970307],"00":[281867837,82367157]},
+"20261112":{"30":[307609846,2636011],"60":[283345320,137034429],"68":[122399357],"00":[281918521,126500550]},
+"20261113":{"30":[286136573,1087459],"60":[267929930,133687835],"68":[114097322],"00":[282092583,92498358]},
+"20261116":{"30":[256510536],"60":[268785153,100288178],"68":[101799213],"00":[253077976,84623969]},
+"20261117":{"30":[277705117,2230759],"60":[268889575,116684998],"68":[115061643],"00":[282357551,80322509]},
+"20261118":{"30":[264539289],"60":[287460370,82111302],"68":[105715098],"00":[300051977,45642157]},
+"20261119":{"30":[223480688],"60":[269953569,60760704],"68":[94718601],"00":[266625606,40075046]},
+"20261120":{"30":[277337089,1054150],"60":[257648527,157062574],"68":[109038272],"00":[301879618,64774416]},
+"20261123":{"30":[312386530,2368153],"60":[289928937,167442889],"68":[121076970],"00":[290983517,103745212]},
+"20261124":{"30":[301981404,2210294],"60":[266417993,149545754],"68":[114716757],"00":[281700491,100292365]},
+"20261125":{"30":[265002924,762397],"60":[282139972,114325479],"68":[96424201],"00":[285970094,67311929]},
+"20261126":{"30":[255890896],"60":[285339618,110151272],"68":[88606393],"00":[287472191,68948667]},
+"20261127":{"30":[294071329,72038948],"60":[297823433,222240698],"68":[131750612],"00":[304096839,168530373]},
+"20261130":{"30":[297961196,92976797],"60":[299671790,226260379],"68":[157310769],"00":[304093104,168773573]},
+"20261201":{"30":[283079668,33183488],"60":[284615882,181875467],"68":[123075715],"00":[288208498,139970632]},
+"20261202":{"30":[292163490,1488435],"60":[281348353,139105078],"68":[114410004],"00":[324522975,80393629]},
+"20261203":{"30":[270380431,812085],"60":[285094218,91947616],"68":[97042125],"00":[281429577,100544390]},
+"20261204":{"30":[290090173,44869902],"60":[285428187,185125495],"68":[134638801],"00":[298921171,181869439]},
+"20261207":{"30":[275968214,1503886],"60":[270662702,140788115],"68":[111243108],"00":[304629492,100619141]},
+"20261208":{"30":[254027179,842940],"60":[267435358,140156322],"68":[106241514],"00":[284645366,118004717]},
+"20261209":{"30":[224571719],"60":[262092684,106669923],"68":[95543013],"00":[307614727,77760323]},
+"20261210":{"30":[259005536],"60":[269904025,129462881],"68":[117209717],"00":[299853426,109654004]},
+"20261211":{"30":[258685933],"60":[272959693,175321245],"68":[126496397],"00":[304975390,116964181]},
+"20261214":{"30":[228695636],"60":[262819273,156249291],"68":[97314238],"00":[273817616,117511787]},
+"20261215":{"30":[212822350],"60":[263936285,125631794],"68":[86900848],"00":[275580010,77707299]},
+"20261216":{"30":[224260637],"60":[257947275,111509985],"68":[91947006],"00":[272467160,73609320]},
+"20261217":{"30":[212575857],"60":[254124085,79985664],"68":[82338746],"00":[292985367,41276829]}};
+</script>
+<script>'use strict';
+// Keep the partition sizes in ranges.js pinned to this revision.
+const tapeRoot='https://huggingface.co/datasets/phields/a-share-l2-trades/resolve/3495da9917aecd97531b7badf2c6bae423015dcb/data/l2_trades/';
+const tapeParts=(a,d)=>a.kind==='股票'&&['sh','sz'].includes(a.id.slice(0,2))&&tapeSizes[d]?.[a.code.slice(0,2)];
+async function tapeFile(a,d,size,index,signal){
+ const url=tapeRoot+'trade_date='+dateStr(d)+'/code_prefix='+a.code.slice(0,2)+'/part-'+String(index).padStart(5,'0')+'.parquet';
+ const file={byteLength:size,async slice(start,end){
+   if(start<0||end>size||end<=start||end-start>12*1024*1024)throw Error('无效的行情范围');
+   const range='bytes='+start+'-'+(end-1);
+   const res=await fetch(url,{headers:{Range:range},signal,credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer'});
+   if(res.status!==206||res.headers.get('content-range')!=='bytes '+start+'-'+(end-1)+'/'+size){
+     await res.body?.cancel();throw Error('分段行情暂不可用');
+   }
+   const data=await res.arrayBuffer();
+   if(data.byteLength!==end-start)throw Error('行情不完整');
+   return data;
+ }};
+ const metadata=stockParquet.metadata(await file.slice(Math.max(0,size-131072),size));
+ let start=0;
+ const groups=[];
+ for(const group of metadata.row_groups){
+   const rowStart=start,rowEnd=start+=Number(group.num_rows);
+   const stats=group.columns[0].meta_data.statistics;
+   if(a.code<stats?.min_value||a.code>stats?.max_value)continue;
+   groups.push({file,metadata,rowStart,rowEnd});
+ }
+ return groups;
+}
+// Read the inexpensive dictionary-coded symbol column first. Row group ranges
+// may overlap, including across partition files, so retain every exact match.
+async function tapeRows(group,code){
+ const indexes=[];
+ await stockParquet.read({...group,columns:['ticker'],onChunk:({columnData,rowStart})=>{
+   for(let i=0;i<columnData.length;i++)if(columnData[i]===code)indexes.push(rowStart+i);
+ }});
+ if(!indexes.length)return [];
+ const data={};
+ const columns=['time_s','price_x10000','volume'];
+ await Promise.all(columns.map(col=>stockParquet.read({...group,columns:[col],onChunk:({columnData,rowStart})=>{
+   const dest=data[col]??=new Float64Array(indexes.length);
+   for(let i=0;i<indexes.length;i++){
+     const j=indexes[i]-rowStart;
+     if(j>=0&&j<columnData.length)dest[i]=Number(columnData[j]);
+   }
+ }})));
+ return indexes.map((_,i)=>[data.time_s[i],data.price_x10000[i]/100,data.volume[i]]);
+}
+function packTrades(b,trades){
+ // Some files include after-hours fixed-price trades. Exclude them
+ // before checking the regular session against its daily bar.
+ trades=trades.filter(([t])=>t<=54000);
+ if(!trades.length)return;
+ trades.sort((a,b)=>a[0]-b[0]);
+ const prices=[],qty=new Array(241).fill(0);
+ let high=0,low=Infinity,shares=0;
+ for(const [time,p,v] of trades){
+   if(![time,p,v].every(Number.isSafeInteger)||v<=0||p<=0||time<33900||time>54000||time>41400&&time<46800)return;
+   const i=time<34200?0:time<=41400?Math.floor((time-34200)/60)+1:Math.floor((time-46800)/60)+121;
+   const slot=Math.min(time<=41400?120:240,i);
+   prices[slot]=p;qty[slot]+=v;shares+=v;high=Math.max(high,p);low=Math.min(low,p);
+ }
+ if(trades[0][1]!==b[1]||high!==b[2]||low!==b[3]||prices[240]!==b[4]||Math.abs(shares/100-b[5])>Math.max(1,b[5]*.0001))return;
+ let cumulative=0,last=b[1];
+ return packPoints(b,qty.map((v,i)=>{
+   const t=570+i+(i>120?90:0);
+   cumulative+=v;last=prices[i]??last;
+   return [Math.floor(t/60)*100+t%60,last,Math.round(cumulative/100)];
+ }));
+}
+async function loadTape(k,b,signal,progress){
+ const a=MARKET[k],d=b[0],parts=tapeParts(a,d);
+ if(!parts||TICKS[k]?.[d])return;
+ progress('正在定位 '+dateStr(d)+' 的成交记录…');
+ const groups=(await Promise.all(parts.map((n,i)=>tapeFile(a,d,n,i,signal)))).flat();
+ const rows=[];
+ for(const [i,g] of groups.entries()){
+   if(signal.aborted)return;
+   progress('核验 '+dateStr(d)+' 盘中成交 · '+(i+1)+' / '+groups.length);
+   const chunk=await tapeRows(g,a.code);
+   for(const row of chunk)rows.push(row);
+ }
+ const entry=packTrades(b,rows);
+ if(entry&&!signal.aborted){
+   (TICKS[k]??={})[d]=entry;
+   minuteCounts[k]=Object.keys(TICKS[k]).length;
+ }
+}
 </script>
 <script>'use strict';
 // Historical minute snapshot. Only instrument identifiers and time ranges are sent to providers.
@@ -7039,6 +7253,8 @@ async function loadRecent(k){
    const a=MARKET[k],id=a.id,stop=new AbortController(),timer=setTimeout(()=>stop.abort(),12000);
    try{
      await Promise.allSettled([
+       ...(['603366','601599','600261','001219','002724','603096','002242','000712','002685','000533','000521','600936','002861','002959'].includes(a.code)?
+         ['limit-review','limit-market'].map(file=>workbenchCases(k,file,stop.signal)):[]),
        getJSON('https://web.ifzq.gtimg.cn/appstock/app/day/query?code='+id,stop.signal).then(res=>{
          for(const item of res.data[id].data){
            const b=a.bars.find(b=>b[0]===+item.date);if(!b)continue;
@@ -7215,8 +7431,12 @@ async function loadRecord(r,done){
      const required=r.cfg.intra||r.cfg.full?Array.from({length:r.done?r.day:r.cfg.days},(_,i)=>i+1):
        [...r.trades.filter(t=>t.at&&t.at!=='15:00'&&t.at!=='09:30').map(t=>t.day),...(r.slot!=null?[r.day]:[])];
      const missing=()=>required.some(i=>!Sim.hasDay(r,i));
-     if(missing()&&required.some(i=>!Sim.hasDay(r,i)&&a.bars[r.from+i]?.[0]<=20260806))
-       await fillMarket(k,true,t=>label.textContent=t);
+     if(missing()){
+       const c=new AbortController(),timer=setTimeout(()=>c.abort(),180000*Math.max(1,required.length));
+       const cancel=setInterval(()=>{if(!label.isConnected||$('overlay').hidden)c.abort()},300);
+       try{await ensureDates(k,required.filter(i=>!Sim.hasDay(r,i)).map(i=>a.bars[r.from+i]),c.signal,t=>label.textContent=t)}
+       finally{clearInterval(cancel);clearTimeout(timer);c.abort()}
+     }
      if(missing())throw Error('该训练的分时数据暂不完整。');
    }
    if(!label.isConnected||$('overlay').hidden)return;
@@ -7241,15 +7461,179 @@ async function loadPatterns(){
 }
 
 async function loadFrame(){
- const round=s,k=s.stock;
+ const round=s,k=s.stock,initial=frame,day=s.day;
  if(!['分时','五日','5分'].includes(frame)||chartBars.length||MARKET[k].kind==='期货')return;
  const loading=msg=>{if(page==='training'&&s===round&&!chartBars.length)$('missing').textContent=msg};
  const shown=MARKET[k].bars.slice(0,s.from+s.day+1).slice(frame==='五日'?-5:-1);
  try{
-   if(shown[0]?.[0]>20260806)await loadRecent(k);
-   else await fillMarket(k,true,loading);
+   await loadRecent(k);
+   const c=new AbortController(),timer=setTimeout(()=>c.abort(),180000);
+   if(s!==round||page!=='training'||frame!==initial||s.day!==day){clearTimeout(timer);return}
+   const cancel=setInterval(()=>{if(s!==round||page!=='training'||frame!==initial||s.day!==day)c.abort()},300);
+   try{
+     // Five-day views may span several large partitions. Only fetch
+     // transactions for the current day on explicit intraday inspection.
+     const missing=shown.filter(b=>!Sim.hasBars(k,b[0])||initial==='分时'&&!TICKS[k]?.[b[0]]);
+     await ensureDates(k,missing.filter(b=>initial!=='五日'||b[0]<=MARKET[k].archiveEnd),c.signal,loading);
+   }finally{clearTimeout(timer);clearInterval(cancel);c.abort()}
  }catch{}
  if(s===round&&page==='training'){refresh();controls()}
+}
+function packHistory(bar,rows){
+ if(!bar||!Array.isArray(rows)||rows.length!==240)return;
+ const points=[[930,bar[1],0]];
+ let volume=0;
+ for(let i=1;i<=240;i++){
+   const row=rows[i-1];
+   if(!Array.isArray(row)||row.length!==2||!row.every(Number.isSafeInteger)||row[1]<0)return;
+   const t=570+i+(i>120?90:0);
+   volume+=row[1];
+   points.push([Math.floor(t/60)*100+t%60,row[0],volume]);
+ }
+ if(!volume||Math.abs(volume-bar[5])>Math.max(5,bar[5]*.02))return;
+ return packPoints(bar,points);
+}
+// Same-origin replay examples from the market workbench.
+const caseFiles=new Map();
+async function workbenchCases(k,file,signal){
+ const a=MARKET[k];
+ if(!caseFiles.has(file)){
+   const {cases}=await getJSON('../'+file+'-data.json',signal);
+   caseFiles.set(file,cases);
+ }
+ for(const item of caseFiles.get(file)){
+   if(item.symbol!==(a.id.startsWith('sh')?'1.':'0.')+a.code)continue;
+   for(const [day,rows] of Object.entries({...item.replays,[item.date]:item.minutes})){
+     const d=parseDate(day);
+     if(TICKS[k]?.[d])continue;
+     const entry=packHistory(a.bars.find(b=>b[0]===d),rows);
+     if(entry)(TICKS[k]??={})[d]=entry;
+   }
+ }
+}
+async function ensureDates(k,bars,signal,progress){
+ const a=MARKET[k];
+ const pending=b=>b&&!TICKS[k]?.[b[0]];
+ if(!bars.some(pending))return;
+ if(a.archiveStart&&!archives.has(k)&&bars.some(b=>pending(b)&&b[0]>=a.archiveStart&&b[0]<=a.archiveEnd)){
+   progress('正在查询历史分钟线…');
+   try{await archive(k,signal,progress)}
+   catch(e){if(signal.aborted||bars.some(b=>pending(b)&&!tapeParts(a,b[0])))throw e}
+ }
+ for(const b of bars){
+   if(signal.aborted)return;
+   if(pending(b)&&tapeParts(a,b[0]))await loadTape(k,b,signal,progress);
+ }
+}
+</script>
+<script>'use strict';
+let replayController=null;
+function replaySetup(code,date){
+ replayController?.abort();
+ const pick=assets.find(k=>MARKET[k].kind==='股票'&&MARKET[k].code===code)
+    ??(MARKET[db.cfg.pick]?.kind==='股票'?db.cfg.pick:assets.find(k=>MARKET[k].id==='sh600036'));
+ draft={...defaults,...db.cfg,pick,mode:9,at:0,year:0,one:true,intra:true,days:1,era:'全部',
+   short:false,full:false,overnight:false,jump:false,t0:!!db.liveT0};
+ modal('分时回放',`<form class="form" id="replayForm">
+   <fieldset class="form">
+   <label for="stockSearch">选择股票</label>
+   <input type="search" id="stockSearch" placeholder="股票名称、代码或拼音首字母" autocomplete="off">
+   <div id="stockHits" hidden></div>
+   <div class="split"><label for="replayDate">开盘日期</label><button type="button" class="text" data-do="recentDay">最近可用</button></div>
+   <input type="date" id="replayDate" aria-label="开盘日期">
+   <small class="coverage">日期留空从最近可用区间开始。指定日期从当天 09:30 回放，逐分钟揭示行情。</small>
+   <label>回放长度</label>${choices('replayDays',[1,2,3,5].map(n=>[n,n+' 日']),draft.days)}
+   ${toggle('skipST','剔除已标记 ST 的股票')}
+   ${toggle('t0','T+0 练习 · 当日买入可当日卖出')}
+   <small class="coverage">关闭时按 T+1 练习。可在播放中切换倍速，点买入或卖出即暂停。</small>
+   </fieldset>
+   <div id="replayStatus" role="status"></div>
+   <div id="formError" role="alert" class="up"></div>
+   <button class="primary launch" type="submit">${s&&!s.done&&(s.day||s.trades.length)?'替换当前局并回放':'开始回放'}</button>
+ </form>`);
+ const form=$('replayForm'),input=$('stockSearch');
+ for(const el of form.querySelectorAll('[data-do]'))el.type='button';
+ if(/^\d{4}-\d\d-\d\d$/.test(date))$('replayDate').value=date;
+ selectReplayStock(pick);
+ $('replayDate').oninput=()=>{errorReset()};
+ function errorReset(){$('formError').textContent='';$('replayStatus').textContent=''}
+ input.onfocus=()=>input.select();
+ input.oninput=()=>{
+   errorReset();
+   const q=input.value.trim();
+   $('stockHits').hidden=!q;
+   $('stockHits').innerHTML=q?searchRows(q,'replayStock'):'';
+   $('stockHits').scrollTop=0;
+   draft.pick=null;
+ };
+ form.onsubmit=e=>{
+   e.preventDefault();
+   if(draft.pick==null){
+     const q=normalizeSymbol(input.value);
+     const matches=searchMarkets(q).filter(k=>MARKET[k].kind==='股票');
+     if(!q||!matches.length||matches.length>1&&!searchKeys[matches[0]].includes(q)){
+       $('formError').textContent='请从搜索结果中选一只股票。';return;
+     }
+     selectReplayStock(matches[0]);
+   }
+   runReplay(form);
+ };
+}
+function selectReplayStock(k){
+ const a=MARKET[k];
+ draft.pick=k;$('stockSearch').value=a.name+'  ·  '+a.code;$('stockHits').hidden=true;
+ $('formError').textContent='';
+ $('replayStatus').textContent=(a.archiveStart?'历史分钟线始于 '+dateStr(a.archiveStart)+'。':'')+'按所选日期在线核验，部分沪深交易日需汇总逐笔成交，耗时和流量较大。';
+}
+async function runReplay(form){
+ const state=draft,k=state.pick,a=MARKET[k],date=$('replayDate').value;
+ const button=form.querySelector('.launch'),label=button.textContent,status=$('replayStatus'),error=$('formError');
+ if(form.querySelector('fieldset').disabled){replayController?.abort();button.textContent='正在取消…';return}
+ const c=replayController=new AbortController(),progress=t=>{status.textContent=t};
+ const stop=()=>c.signal.aborted||!form.isConnected||$('overlay').hidden||draft!==state;
+ const timer=setTimeout(()=>c.abort(),180000*state.days);
+ form.querySelector('fieldset').disabled=true;button.textContent='取消查询';error.textContent='';
+ try{
+   progress('正在获取交易日历…');
+   await daily(k);
+   if(stop())return;
+   const at=date?parseDate(date):0,idx=at?a.bars.findIndex(b=>b[0]===at):-1;
+   if(at&&idx<0)throw Error(date+' 没有对应日线，请检查交易日期或更换股票。');
+   if(at&&(idx<2||idx+state.days>a.bars.length))throw Error('该日期前后行情不足，请更换日期或缩短回放长度。');
+   if(state.skipST&&a.st.length)throw Error('当前启用了 ST 过滤，请关闭过滤或更换股票。');
+   progress('正在查询分钟行情…');
+   await loadRecent(k);
+   if(stop())return;
+   state.at=at;
+   if(at)await ensureDates(k,a.bars.slice(idx,idx+state.days),c.signal,progress);
+   else if(!candidates(state,[k]).length&&a.archiveStart)await archive(k,c.signal,progress);
+   if(stop())return;
+   const selected=candidates(state,[k]).at(-1);
+   if(selected){
+     if(new URLSearchParams(location.search).has('replay'))history.replaceState(null,'',location.pathname);
+     newRound([selected]);return;
+   }
+   const missing=at&&a.bars.slice(idx,idx+state.days).find(b=>!TICKS[k]?.[b[0]]);
+   throw Error((missing?dateStr(missing[0]):'当前区间')+' 未取得完整的 1 分钟数据，请换日期或缩短回放长度。');
+ }catch(e){
+   if(!stop())error.textContent=e.message.includes('。')?e.message:'行情源暂时无法访问，请稍后重试或换一个交易日。';
+ }finally{
+   clearTimeout(timer);
+   if(replayController===c)replayController=null;
+   form.querySelector('fieldset').disabled=false;button.textContent=label;
+   status.textContent=c.signal.aborted?'已停止查询。':'';
+   if(error.textContent){
+     const choices=candidates({...state,at:0},[k]).slice(-3).reverse();
+     for(const [,i] of choices){
+       const el=document.createElement('button');
+       el.type='button';el.className='text';el.textContent=dateStr(a.bars[i+1][0]);
+       el.onclick=()=>{$('replayDate').value=el.textContent;error.textContent=''};
+       status.append(el);
+     }
+     if(choices.length)status.prepend('可选日期 ');
+     if(!stop())$('sheet').scrollTop=99999;
+   }
+ }
 }
 </script>
 <script>'use strict';
@@ -7280,6 +7664,8 @@ function save(){
   }catch(e){$('warning').hidden=false}
 }
 db.watch??=[];
+const replayRates=[1,4,10,30];
+let rate=replayRates.includes(db.playRate)?db.playRate:4;
 let auto=null,speed=1200,retryIndex=null;
 const clock=v=>String(Math.floor(v/60)).padStart(2,'0')+':'+String(v%60).padStart(2,'0');
 setInterval(()=>{if(page==='training'&&!s.done&&!document.hidden&&$('overlay').hidden){
@@ -7307,15 +7693,14 @@ for(const event of ['pointerup','pointercancel'])document.addEventListener(event
 function interval(){
  if(!Sim.trading(s))return speed;
  const fast=auto?.skip;
- const base=s.cfg.one?(fast?fast===48?105:160:320):(fast?fast===48?260:520:1200);
- return Math.max(32,base*speed/1200);
+ return Math.max(32,(fast?fast===48?380:600:1000)/rate);
 }
 function tick(now){
  animation=0;
  if(document.hidden||page!=='training'){stopAuto();return}
  if(pressed){animation=requestAnimationFrame(tick);return}
  if(auto&&now>=auto.next){
-   auto.next=now+interval();
+   auto.next=Math.max(now,auto.next+interval());
    advance();
  }
  if(sweep<1){
@@ -7353,7 +7738,7 @@ function updateQuote(html){
    const holder=document.createElement('div');holder.innerHTML=html;
    const old=root.firstElementChild,now=holder.firstElementChild;
    old.children[0].innerHTML=now.children[0].innerHTML;
-   old.children[1].textContent=now.children[1].textContent;
+   old.children[1].innerHTML=now.children[1].innerHTML;
    old.children[3].textContent=now.children[3].textContent;
    root.children[1].replaceWith(holder.children[1]);
    root.children[2].replaceWith(holder.children[1]);
@@ -7366,12 +7751,12 @@ function showQuote(){
  if(focusIndex!=null)name=(frame==='日K'?'第 '+(idx-s.from)+' 日':b[8]?'第 '+b[7]+' 日 '+b[8]:frame+' · '+(idx-chartBars.length+1));
  updateQuote(`<div class="split"><span class="badge">${name}</span>
  ${s.slot!=null?`<b class="marketTime">${s.cfg.mode===9?'<small>'+dateStr(bars[i][0])+'</small>':''}${Sim.time(s.slot)}</b>`:`<small id="elapsed">${clock(s.elapsed||0)}</small>`}<button class="text" id="auto" data-do="auto" ${s.done?'disabled':''}>${auto?'Ⅱ 暂停':'▶ 播放'}</button>
- <button class="text" data-do="speed">${1200/speed}×</button>
+ ${Sim.trading(s)?'<span class="speedNow">'+rate+'×</span>':'<button class="text" data-do="speed">'+(1200/speed)+'×</button>'}
  <button class="text" data-do="${s.done?'review':'finish'}">${s.done?'复盘':'结束'}</button></div>
  <div class="line quoteLine"><span class="num ${tone(delta)}">${money(b[4])}</span><span class="delta ${tone(delta)}">${delta>0?'+':''}${money(delta)} &nbsp;${pct(delta/prev)}</span><div class="grow"></div>
  <div class="progress"><b>${s.slot!=null?'第 '+s.day:'剩 '+(s.cfg.days-s.day)}</b><span class="muted"> / ${s.cfg.days} 日</span><div class="track"><div style="width:${100*(s.day-(s.slot!=null?1-s.slot/48:0))/s.cfg.days}%"></div></div></div></div>
  <div class="ohlc split">${['开','高','低',Sim.trading(s)?'现':'收'].map((n,j)=>`<span class="${tone(b[j+1]-prev)}"><em>${n}</em>${money(b[j+1])}</span>`).join('')}<span><em>换</em>${b[6]!=null?b[6].toFixed(2)+'%':'—'}</span></div>`);
- $('ma').innerHTML=!chartBars.length?'暂无盘中样本':['分时','五日'].includes(frame)?' <span class="blue">价格 · '+(s.cfg.one&&frame==='分时'?1:5)+' 分钟采样</span><span style="color:#c98500">量加权均线</span>':periods.map((n,j)=>`<span style="color:${maColors[j]}">MA${n} ${idx+1<n?'—':money(average(chartBars,idx,n))}</span>`).join('');
+ $('ma').innerHTML=!chartBars.length?'暂无盘中样本':['分时','五日'].includes(frame)?' <span class="blue">价格 · '+(frame==='分时'&&minuteChart(s)?1:5)+' 分钟采样</span><span style="color:#c98500">量加权均线</span>':periods.map((n,j)=>`<span style="color:${maColors[j]}">MA${n} ${idx+1<n?'—':money(average(chartBars,idx,n))}</span>`).join('');
 }
 function refresh(){
  focusIndex=null;chartBars=aggregate(s,frame);
@@ -7405,7 +7790,7 @@ function controls(){
    return `<button data-do="${open?'buy':'sell'}" class="${q.buy?'buy':'sell'} ${q.qty?'':'locked'}">${s.cfg.short?open?'开空':'平空':open?'买入':'卖出'}<small>${q.qty?(night?'约 ':'')+q.qty+(Sim.asset(s).kind==='股票'?' 股':' 份'):q.reason}</small></button>`
  };
  const intraframe=['分时','五日','5分'].includes(frame);
- const quick=live?`<div class="pace">
+ const quick=live?`<div class="line rates" role="group" aria-label="播放倍速"><span class="label">播放倍速</span>${choices('playRate',replayRates.map(n=>[n,n+'×']),rate)}</div><div class="pace">
    <span>${s.cfg.t0||Sim.lot(s)===1?'T+0':'T+1'} · ${Sim.time(s.slot)}</span>
    ${[3,6,48].map(n=>`<button data-do="skip" data-v="${n}" class="${auto?.skip===n?'running':''}">${n===48?'到收盘':'» '+n*5+' 分'}</button>`).join('')}</div>`:
    openNext&&!night&&!s.cfg.intra?`<div class="pace entry"><span>当前 15:00 · 已收盘</span><button data-do="openDay">进入次日分时 ${icon('right')}</button></div>`:'';
@@ -7441,6 +7826,7 @@ function modal(title,html,back=false){
   document.querySelector('.shell').inert=true;
 }
 function closeSheet(){
+ replayController?.abort();
   $('overlay').hidden=true;document.body.style.overflow='';document.querySelector('.shell').inert=false;reviewing=null;
 }
 function period(r){
@@ -7517,7 +7903,7 @@ function order(open){
  else{save();render();toast(t.at+' · '+(t.buy?'买入':'卖出')+t.qty+' × '+money(t.p)+' 元')}
 }
 function rules(){
- modal('交易与统计口径',`<h3>盲测与分时</h3><p>分时交易从 09:30 开盘价起步。按最后已揭示的分钟价或 5 分钟收盘价成交。点击 » 15 分、» 30 分或到收盘可连续快进，按暂停或下单即停。11:30 后跳过午休，下一笔为 13:01 或 13:05。切换图表不改变成交时刻。到收盘后可进入次日。分时按所选精度连线，五日图按 5 分钟汇总。1 分钟模式的盘中高低与 5 分图由已知分钟价格计算，只有分钟采样的历史区间也按此方式汇总 5 分图，收盘后日线使用完整行情。橙线为当日按成交量加权的收盘均价。拖动读数，点画线后点图添加水平线。周月 K 仅聚合已揭示行情。</p>
+ modal('交易与统计口径',`<h3>盲测与分时</h3><p>分时交易从 09:30 开盘价起步。按最后已揭示的分钟价或 5 分钟收盘价成交。分时播放 1× 每秒走一个采样点，可随时切换 4×、10× 或 30×。点击 » 15 分、» 30 分或到收盘可连续快进，按暂停或下单即停。11:30 后跳过午休，下一笔为 13:01 或 13:05。切换图表不改变成交时刻。到收盘后可进入次日。分时按所选精度连线，五日图按 5 分钟汇总。1 分钟模式的盘中高低与 5 分图由已知分钟价格计算，只有分钟采样的历史区间也按此方式汇总 5 分图，收盘后日线使用完整行情。橙线为当日按成交量加权的收盘均价。拖动读数，点画线后点图添加水平线。周月 K 仅聚合已揭示行情。</p>
  <h3>成交与风险</h3><p>股票、ETF 每手 100 份，默认 T+1。可开启 T+0 练习，当日新仓也能卖出。指数和期货按每点 1 元模拟，支持当日平仓。买入占可用额度，卖出占可卖数量。逐日模式默认按收盘价成交，隔夜模式点单即推进到次日，按开盘价重新算数量并尝试成交。</p>
  <p>开启涨跌停限制时，按前收盘和板块阈值近似判断。ST 按目录中的当前名称标记，历史状态可能不同。分时训练在开盘及每个已揭示的采样点检查止盈止损，逐日训练按收盘价检查。杠杆为简化额度，未计利息、队列、滑点和分红，权益可为负。行情来自联网查询，仅供练习。</p>
  <h3>复盘指标</h3><p>仓位达到 80% 记为重仓。持仓率与重仓率按隔夜日数占比计算。开仓胜率按空仓到清仓的完整交易及期末市值结算，盈亏比为盈利平仓均额除以亏损平仓均额的绝对值。最大回撤取已推进时点权益相对历史高点的最大跌幅。</p>
@@ -7534,6 +7920,16 @@ document.addEventListener('click',e=>{
  case 'mode':setup(v);break;
  case 'onlinePick':{const length=draft.days;setup(9,false,true);draft.days=length;draft.one=true;setup(null,true);break}
  case 'queryMinutes':if(!draft.intra&&MARKET[v].kind==='股票')execution(true);queryMinutes(v);break;
+ case 'replayStock':selectReplayStock(v);break;
+ case 'byDate':replaySetup(MARKET[draft.pick].code);break;
+ case 'recentDay':$('replayDate').value='';$('formError').textContent='';break;
+ case 'replayDays':
+   draft.days=v;
+   for(const el of b.parentElement.children){
+     el.classList.toggle('selected',el===b);el.setAttribute('aria-pressed',String(el===b));
+   }
+   break;
+ case 'replay':replaySetup();break;
  case 'live':setup(0,false,true);break;
  case 'precision':draft.one=v===1;draft.year=0;draft.at=0;setup(null,true);break;
  case 'execution':execution(!!v);break;
@@ -7572,6 +7968,15 @@ document.addEventListener('click',e=>{
  case 'expand':expanded=!expanded;document.querySelector('.market').classList.toggle('expanded',expanded);refresh();break;
  case 'fraction':stopAuto();fraction=v;controls();break;
  case 'auto':startAuto();break;
+ case 'playRate':
+   if(!replayRates.includes(v))break;
+   rate=db.playRate=v;
+   if(auto)auto.next=performance.now()+interval();
+   for(const el of document.querySelectorAll('[data-do=playRate]')){
+     const active=+el.dataset.v===rate;
+     el.classList.toggle('selected',active);el.setAttribute('aria-pressed',String(active));
+   }
+   showQuote();save();break;
  case 'speed':speed=speed===150?1200:speed/2;if(auto)auto.next=performance.now()+interval();showQuote();break;
  case 'buy':case 'sell':order(op==='buy');break;
  case 'next':{const playing=!!auto;stopAuto();if(!playing)advance();break}
@@ -7612,6 +8017,8 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)suspend()})
 window.addEventListener('pagehide',suspend);
 try{indexedDB.deleteDatabase('CandleLab-Minutes-v1')}catch{}
 route('home');
-if(s&&!s.done&&(s.day||s.trades.length))loadRecord(s,()=>route('training'));
+const params=new URLSearchParams(location.search);
+if(params.has('replay'))replaySetup(params.get('code'),params.get('date'));
+else if(s&&!s.done&&(s.day||s.trades.length))loadRecord(s,()=>route('training'));
 </script>
 </body></html>
