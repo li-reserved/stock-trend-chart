@@ -348,22 +348,33 @@ footer a{color:var(--blue);text-decoration:none}
 .noteLink svg{width:14px;height:14px}
 .noteWhy,.noteWatch{display:block;margin-top:4px;color:#485d79}
 .noteWatch{color:#254fc9}
-#dailyNote{flex:none;min-height:69px}
+#dailyNote{flex:none;min-height:91px}
 #sheet .dailyNote{margin-top:14px;padding:13px;line-height:1.7}
 .noteNav{display:flex;justify-content:space-between;gap:6px;margin-top:16px}
 .noteNav button{background:#eff3fb;color:#3053a3;border-radius:9px;min-height:34px;flex:1;font-size:13px}
 .duckGuide summary{cursor:pointer;font-size:13px;color:#264fc9}
 @media(max-width:759px){
- #dailyNote{min-height:0;height:66px;margin:3px 0 1px;padding:5px 8px;line-height:16px;font-size:12px}
+ #dailyNote{min-height:0;height:86px;margin:3px 0 1px;padding:5px 8px;line-height:16px;font-size:12px}
  #dailyNote .noteHead{gap:6px}
  #dailyNote .noteHead strong{font-size:13px}
  #dailyNote .noteHead small{font-size:11px}
- .market:has(#dailyNote:not([hidden])):not(.expanded) #chart{height:clamp(185px,calc(100dvh - 596px - env(safe-area-inset-top) - env(safe-area-inset-bottom)),450px)}
- .realtime .market:has(#dailyNote:not([hidden])):not(.expanded) #chart{height:clamp(162px,calc(100dvh - 636px - env(safe-area-inset-top) - env(safe-area-inset-bottom)),450px)}
+ .market:has(#dailyNote:not([hidden])):not(.expanded) #chart{height:clamp(185px,calc(100dvh - 610px - env(safe-area-inset-top) - env(safe-area-inset-bottom)),450px)}
+ .realtime .market:has(#dailyNote:not([hidden])):not(.expanded) #chart{height:clamp(162px,calc(100dvh - 650px - env(safe-area-inset-top) - env(safe-area-inset-bottom)),450px)}
 }
 @media(max-width:380px){.tools:has([data-do=signals]){font-size:11px}}
+.quickPlan{display:flex;align-items:center;gap:9px;margin-top:4px;white-space:nowrap}
+.quickPlan b{font-size:12px;color:#234dc1}
+.quickPlan small{color:#506681;font-size:12px;overflow:hidden;text-overflow:ellipsis}
+.tradePlan{display:block;border-top:1px solid #dce4f4;margin-top:10px;padding-top:9px}
+.tradePlan small{margin-left:8px;color:#617390}
+.tradePlan>span{display:flex;margin-top:6px;gap:10px;color:#485d79}
+.tradePlan b{min-width:3em}
+.tradePlan .relevant{color:#214cbb}
+.tradePlan .planLimit{color:#975109}
+.duckGuide{margin-top:10px}
+@media(max-width:370px){.quickPlan{gap:6px}.quickPlan small{font-size:11px}#dailyNote .noteHead{gap:4px}}
 </style>
-<script type="text/plain" id="notices">逐日 3.13  ·  Data and third-party software notices
+<script type="text/plain" id="notices">逐日 3.14  ·  Data and third-party software notices
 
 A-share symbol directory, 2026-12-17. Code, name, search initials and coverage only.
 https://vip.stock.finance.sina.com.cn/mkt/#hs_a
@@ -651,7 +662,7 @@ SOFTWARE.</script></head>
 <section class="panel" id="trades"></section>
 </aside>
 </main>
-<footer><a href="../">返回市场工作台</a>　·　逐日 3.13　·　仅供模拟练习</footer>
+<footer><a href="../">返回市场工作台</a>　·　逐日 3.14　·　仅供模拟练习</footer>
 </div>
 <div id="overlay" hidden><section id="sheet" role="dialog" aria-modal="true"></section></div>
 <div id="toast" role="status" hidden></div>
@@ -6589,7 +6600,7 @@ if(typeof module!=='undefined')module.exports=Sim;
 <script>'use strict';
 // Evaluate one closed candle. The windows below end at i, including in review.
 const DailySignals=(()=>{
- const volumeMultiple=1.5;
+ const volumeMultiple=1.5,maxExtension=.05;
  function mean(bars,i,n,col=4){
    let sum=0;
    for(let j=i-n+1;j<=i;j++)sum+=bars[j][col];
@@ -6624,8 +6635,88 @@ const DailySignals=(()=>{
    if(low>head*.97||!(during>0&&during<=before*.85))return;
    return {head,cross,shrink:Math.round((1-during/before)*100)};
  }
+ // Mirror the same geometry for bottoms (+1) and tops (-1). A pivot is
+ // only available two sessions later. Never write a signal back to the pivot.
+ function reversal(bars,i,side){
+   const up=side===1,tip=j=>bars[j][up?3:2],rim=j=>bars[j][up?2:3];
+   const deeper=(a,b)=>side*(tip(a)-tip(b))<0;
+   const pivots=[];
+   for(let j=Math.max(2,i-82);j<=i-2;j++){
+     if(!deeper(j,j-1)||!deeper(j,j-2)||deeper(j+1,j)||deeper(j+2,j))continue;
+     const last=pivots.at(-1);
+     if(last!=null&&j-last<5){
+       if(deeper(j,last))pivots[pivots.length-1]=j;
+     }else pivots.push(j);
+   }
+   const right=pivots.at(-1),left=pivots.at(-2),outer=pivots.at(-3);
+   if(left==null||i-right>12)return;
+   const peak=(a,b)=>{
+     let k=a+1;
+     for(let j=k+1;j<b;j++)if(side*(rim(j)-rim(k))>0)k=j;
+     return k;
+   };
+   const similar=(a,b,t)=>Math.abs(a-b)<=Math.min(a,b)*t;
+   const approach=j=>{
+     if(j<8)return false;
+     const extreme=rim(peak(Math.max(-1,j-16),j-2));
+     return side*(extreme-tip(j))>=tip(j)*.06&&side*(bars[j-6][4]-tip(j))>tip(j)*.025;
+   };
+   const b=peak(left,right),a=outer!=null?peak(outer,left):null;
+   const swing=(v,h)=>side*(rim(h)-tip(v))>=tip(v)*.04;
+   const shoulders=outer!=null&&right-outer<=65&&similar(tip(outer),tip(right),.05)
+      &&side*(tip(outer)-tip(left))>=tip(left)*.035&&side*(tip(right)-tip(left))>=tip(left)*.035
+      &&similar(rim(a),rim(b),.06)&&swing(outer,a)&&swing(right,b)&&approach(outer);
+   const twin=right-left>=7&&right-left<=40&&similar(tip(left),tip(right),.03)
+      &&swing(left,b)&&swing(right,b)&&approach(left);
+   if(!shoulders&&!twin)return;
+   const slope=shoulders?(rim(b)-rim(a))/(b-a):0;
+   const neck=j=>Math.round(rim(b)+(j-b)*slope);
+   if(side*(neck(i)-tip(right))<tip(right)*.02)return;
+   const crossed=j=>side*(bars[j][4]-neck(j))>0;
+   const stop=shoulders?tip(right):up?Math.min(tip(left),tip(right)):Math.max(tip(left),tip(right));
+   for(let j=right+1;j<=i;j++){
+     if(side*(bars[j][4]-stop)<0)return;
+     if(j<i&&crossed(j)){
+       // A quiet first close may be followed by volume confirmation.
+       const base=mean(bars,j-1,5,5);
+       if(!up||i-j>2||!crossed(i)||base>0&&bars[j][5]>=base*volumeMultiple)return;
+     }
+   }
+   const name=shoulders?(up?'头肩底':'头肩顶'):(up?'双底':'双顶');
+   const points=shoulders?[outer,left,right]:[left,right];
+   return {name,side,level:neck(i),stop,crossed:crossed(i),first:i===right+2,
+     description:shoulders?'左肩、头部、右肩':'两次'+(up?'探底':'冲高'),
+     points,column:up?3:2,anchor:shoulders?a:b,start:neck(shoulders?a:b)};
+ }
+ function pointing(bars,i){
+   for(let j=i;j>=Math.max(11,i-3);j--){
+     const [,o,h,l,c,v]=bars[j],base=mean(bars,j-1,5,5);
+     const body=Math.abs(c-o),wick=h-Math.max(o,c),ma5=mean(bars,j,5);
+     if(!(base>0&&v>=base*.8&&v<=base*2.5&&wick>=body*2&&wick>=c*.03&&wick>=(h-l)*.5))continue;
+     if(c<ma5||ma5<=mean(bars,j,10)||ma5<=mean(bars,j-1,5)||c>bars[j-10][4]*1.15)continue;
+     if(bars.slice(j-10,j).some(b=>b[2]>=h))continue;
+     if(bars.slice(j+1,i).some(b=>b[4]<l||b[4]>h))continue;
+     if(bars[i][4]<l)continue;
+     if(j<i&&bars[i][4]>h&&bars[i][5]<mean(bars,i-1,5,5)*volumeMultiple)continue;
+     if(j===i-3&&bars[i][4]<=h)continue;
+     return {name:'仙人指路',side:1,level:h,stop:l,crossed:bars[i][4]>h,first:j===i,
+       points:[j],column:2,anchor:j,start:h,remaining:3-(i-j),wick:(100*wick/c).toFixed(1)};
+   }
+ }
+ function describe(shape,heavy,vol,price,bars){
+   const {name,level,stop,side,crossed,first,wick}=shape;
+   const key=(wick?'上影高点 ':'颈线 ')+price(level),up=side>0;
+   const structure=wick?'试探日上影线长度约为当日收盘价的 '+wick+'%':shape.description+'分别为 '+shape.points.map(j=>price(bars[j][shape.column])).join('、');
+   const confirmed=crossed&&(!up||heavy);
+   const why=confirmed?'收盘'+(up?'突破':'跌破')+key+'，'+vol+'。':structure+'。';
+   const watch=confirmed?structure+'。若收盘'+(up?'跌回':'收复')+key+(up?' 下方':'')+'，警惕'+(up?'假突破':'假跌破')+'。':
+     (crossed?'已越过'+key+'，但量能不足。':(wick?'未来 '+shape.remaining+' 日内，':'')+'等待收盘'+(up?'放量突破':'跌破')+key+'。')+
+     '若收盘'+(up?'跌破 ':'升破 ')+price(stop)+'，形态失效。';
+   return {name:name+(confirmed?'':'雏形'),state:confirmed?(up?'已确认':'偏弱'):'等信号',why,watch,
+     mark:confirmed?name:first?name+'?':'',shape,level,trigger:price(level),defense:price(stop)};
+ }
  function analyze(bars,i,price){
-   const note=(name,state,why,watch,mark='')=>({name,state,why,watch,mark});
+   const note=(name,state,why,watch,mark='',level)=>({name,state,why,watch,mark,level,trigger:level==null?null:price(level)});
    if(i<20)return note('样本不足','观望','至少需要 21 根日 K 才能比较前高与均量。','等待更多完整日线，老鸭头还需更长的均线历史。');
    const close=bars[i][4],prev=bars[i-1][4],v=bars[i][5],base=mean(bars,i-1,5,5);
    const ma5=mean(bars,i,5),ma10=mean(bars,i,10),ma20=mean(bars,i,20);
@@ -6634,21 +6725,28 @@ const DailySignals=(()=>{
    const ratio=base>0&&v>0?v/base:null,heavy=ratio>=volumeMultiple;
    const vol=ratio===null?'缺少有效成交量':!heavy&&ratio>=volumeMultiple-.005?
      '成交量略低于放量门槛':'成交量为前 5 日均量的 '+ratio.toFixed(2)+' 倍';
+   const bottom=reversal(bars,i,1),top=reversal(bars,i,-1),pointer=pointing(bars,i);
    const duck=duckHead(bars,i);
+   if(top?.crossed)return describe(top,heavy,vol,price,bars);
+   if(bottom?.crossed&&heavy)return describe(bottom,heavy,vol,price,bars);
+   if(pointer?.crossed&&heavy)return describe(pointer,heavy,vol,price,bars);
    if(duck){
      const head=price(duck.head),broken=close>duck.head;
      const why='回调缩量 '+duck.shrink+'%，5 日线重新上穿 10 日线。';
-     if(broken&&heavy)return note('老鸭头','已确认','收盘突破鸭头顶 '+head+'，'+vol+'。',why+'若收盘跌回鸭头顶下方，突破可能失效。','老鸭头');
-     return note('老鸭头雏形','等信号',why,broken?'收盘已过鸭头顶 '+head+'，但量能未确认。观察后续能否放量站稳。':'观察能否收盘突破鸭头顶 '+head+'。若收盘跌破 60 日线，形态失效。',duck.cross===i?'鸭嘴':'');
+     if(broken&&heavy)return note('老鸭头','已确认','收盘突破鸭头顶 '+head+'，'+vol+'。',why+'若收盘跌回鸭头顶下方，突破可能失效。','老鸭头',duck.head);
+     if(!(close<ma20&&prev>=prev20))return note('老鸭头雏形','等信号',why,broken?'收盘已过鸭头顶 '+head+'，但量能未确认。观察后续能否放量站稳。':'观察能否收盘突破鸭头顶 '+head+'。若收盘跌破 60 日线，形态失效。',duck.cross===i?'鸭嘴':'',duck.head);
    }
+   const setup=pointer?.first?pointer:bottom?.first?bottom:top?.first?top:pointer||bottom||top;
+   if(setup&&!(close>high&&heavy)&&!(close<ma20&&prev>=prev20)&&!(ma5<ma10&&prev5>=prev10))
+     return describe(setup,heavy,vol,price,bars);
    if(close>high){
-     if(heavy)return note('放量突破','已确认','收盘突破前 20 日高点 '+price(high)+'，'+vol+'。','观察回踩时能否守住原高点，若收盘跌回原高点下方，可能是假突破。','突破');
+     if(heavy)return note('放量突破','已确认','收盘突破前 20 日高点 '+price(high)+'，'+vol+'。','观察回踩时能否守住原高点，若收盘跌回原高点下方，可能是假突破。','突破',high);
      return note('突破待确认','等信号','收盘高于前 20 日高点 '+price(high)+'，量能未确认。',vol+'。观察后续能否放量站稳原高点。');
    }
    if(close<ma20&&prev>=prev20)
-     return note(heavy?'放量破位':'跌破均线','偏弱','收盘跌破 20 日线 '+price(ma20)+'，'+vol+'。','留意能否重新收回 20 日线，以及反弹时的成交量。','破位');
+     return note(heavy?'放量破位':'跌破均线','偏弱','收盘跌破 20 日线 '+price(ma20)+'，'+vol+'。','留意能否重新收回 20 日线，以及反弹时的成交量。','破位',ma20);
    if(ma5<ma10&&prev5>=prev10)
-     return note('均线死叉','偏弱','5 日线下穿 10 日线，短期动能转弱。','观察两线能否重新向上交叉，震荡区间容易反复。','死叉');
+     return note('均线死叉','偏弱','5 日线下穿 10 日线，短期动能转弱。','观察两线能否重新向上交叉，震荡区间容易反复。','死叉',ma10);
    if(ma5>ma10&&prev5<=prev10)
      return note('均线金叉','等信号','5 日线上穿 10 日线，短期动能回升。','观察收盘能否放量突破前 20 日高点 '+price(high)+'。均线交叉可能滞后。','金叉');
    if(close<prev&&ma20>prev20&&close>=ma20&&close<=ma20*1.03&&ratio!==null&&ratio<=.8)
@@ -6661,7 +6759,7 @@ const DailySignals=(()=>{
  }
  // Never read the current day's final OHLCV while a session is playing.
  const cache=new WeakMap();
- function at(round,i){
+ function rawAt(round,i){
    if(i<0||i>round.from+round.day)return null;
    if(i===round.from+round.day&&Sim.trading(round))
      return {name:'盘中观察',state:'待收盘',why:'日 K 尚未走完，暂不确认形态。',watch:'收盘后再核对全天成交量、收盘价与均线的位置。',mark:''};
@@ -6671,10 +6769,89 @@ const DailySignals=(()=>{
    const key=stock.bars[i],hit=cache.get(key);
    if(hit&&hit.events===stock.events&&hit.factor===factor)return hit.value;
    const value=analyze(Sim.candles(stock,i),i,p=>money(Math.round(p*factor)));
+   if(value.shape)value.shape.scale=factor;
    cache.set(key,{events:stock.events,factor,value});
    return value;
  }
- return {at,analyze,volumeMultiple};
+ // Compare against the breakout price known on the signal day, adjusted
+ // only through this date. A first loss of that level cancels the setup.
+ function at(round,i){
+   const n=rawAt(round,i);
+   if(!n||n.state==='待收盘'||n.state==='已确认'||(n.shape?.side===-1&&n.state==='偏弱'))return n;
+   const stock=Sim.asset(round);
+   for(let j=i-1;j>=Math.max(20,i-3);j--){
+     const previous=rawAt(round,j);
+     if(previous.state!=='已确认')continue;
+     const lost=k=>stock.bars[k][4]<Math.round(previous.level*Sim.scaleAt(stock,j,k));
+     if(lost(i)&&!stock.bars.slice(j+1,i).some((_,k)=>lost(j+1+k)))
+       return {name:'突破失守',state:'偏弱',mark:'失守',trigger:previous.trigger,
+         why:previous.name+'确认后，收盘跌回 '+previous.trigger+' 下方。',
+         watch:'原突破位未守住。观察反弹能否收复该位置，避免把短暂冲高当成有效突破。'};
+     break;
+   }
+   return n;
+ }
+ // Trade context is deliberately separate from cached technical analysis.
+ // Past dates always show both scenarios, never today's holdings or buying power.
+ function advice(round,i,n=at(round,i)){
+   const current=!round.done&&i===round.from+round.day;
+   const short=!!round.cfg.short,held=current&&!!round.shares;
+   const bull=n.state==='已确认',bear=n.state==='偏弱';
+   const enter=short?bear:bull,exit=short?bull:bear;
+   const extended=bull&&Sim.asset(round).bars[i][4]>n.level*(1+maxExtension);
+   const pending=n.state==='待收盘',risk=n.shape?.side===-1;
+   const buy=short?'开空':'买入',sell=short?'平空':'卖出';
+   const key=n.trigger;
+   const hint=key?(short?'收盘重回 '+key+' 上方':'收盘跌回 '+key+' 下方'):'走势反转';
+   let flat='暂不'+buy+'，等待量价确认。',position='不加仓，按原有止损条件管理仓位。';
+   let action='观望',intent='';
+   if(pending){
+     action='等收盘';flat='等待日 K 收盘，不根据盘中形态开仓。';position='保留原有风控，收盘再判断。';
+   }else if(enter){
+     action=held?'持有观察':'轻仓'+buy;
+     flat='可轻仓'+buy+'，若'+hint+'，考虑'+sell+'退出。';
+     position='可继续持有，若'+hint+'，考虑减仓。';
+     if(!short&&extended){
+       if(!held)action='等回踩';
+       flat='收盘高出突破位超过 '+Math.round(maxExtension*100)+'%，暂不追高。等回踩守住 '+key+' 后再评估买入。';
+     }
+     if(!held)intent='open';
+   }else if(exit){
+     action=held||!current?(short?'考虑平空':'减仓或卖出'):'暂不'+buy;
+     flat='暂不'+buy+'，等待'+(short?'上行势头减弱。':'重新站稳关键位。');
+     position=short?'向上突破对空单不利，考虑买入平空。':
+       n.name==='均线死叉'?'考虑减仓。若 5 日线重新上穿 10 日线，再评估仓位。':
+       '可先减仓，若反弹仍未收复 '+key+'，考虑卖出剩余可卖仓位。';
+     if(held)intent='close';
+   }else if(n.state==='等信号'){
+     action=held?'不加仓':'等待确认';
+     if(n.shape){
+       const level=(n.shape.wick?'影线高点 ':'颈线 ')+key;
+       flat=risk?'等待收盘跌破'+level+'再评估开空。':'等待放量收盘突破'+level+'再评估买入。';
+       if(short!==risk)flat='暂不'+buy+'，留意'+level+'附近的反向风险。';
+       position=short===risk?'暂不加仓，若收盘'+(short?'升破 ':'跌破 ')+n.defense+'，考虑'+sell+'。':
+         '若收盘'+(short?'放量突破':'跌破')+level+'，考虑'+sell+'。';
+     }
+   }else if(n.name==='空头排列'&&!short){
+     action=held?'考虑减仓':'暂不买入';position='反弹未收回 20 日线时，可考虑减仓。';
+     if(held)intent='close';
+   }
+   let limit='';
+   if(current&&!pending&&intent){
+     if(round.cfg.overnight)limit='隔夜委托按下日开盘价模拟成交，注意跳空风险。';
+     else{
+       const q=Sim.quote(round,intent==='open',100);
+       if(q.reason){
+         action=intent==='open'?'暂缓开仓':'暂缓平仓';
+         limit=q.reason+'，当前无法'+(intent==='open'?buy:sell)+'。';
+         if(intent==='open')flat='先等待交易条件恢复，再核对信号是否仍然有效。';
+         else position='等待可以平仓时再评估减仓或退出，留意价格跳空风险。';
+       }else if(intent==='close'&&round.locked)limit='T+1 锁定部分仓位，仅可'+sell+' '+q.qty+' 份。';
+     }
+   }
+   return {action,flat,position,limit,context:!current?'历史情景':held?short?'持有空单':'已有持仓':'未持仓',current,held};
+ }
+ return {at,analyze,advice,volumeMultiple,maxExtension};
 })();
 </script>
 <script>'use strict';
@@ -6881,12 +7058,23 @@ function draw(canvas,s,requested,focus=null,review=false,progress=1){
  // Give signal labels a separate row, away from trade and corporate action marks.
  const tags=[];
  if(signals){
+   const shape=DailySignals.at(s,curr).shape;
+   if(shape){
+     const color=shape.side>0?'#335acf':'#00795e';
+     ctx.save();ctx.beginPath();ctx.rect(left,top,right-left,bottom-top);ctx.clip();
+     line(x(shape.anchor),y(shape.start*shape.scale),x(curr),y(shape.level*shape.scale),color,1.35,[5,3]);
+     for(const j of shape.points){
+       ctx.beginPath();ctx.arc(x(j),y(bars[j][shape.column]),3,0,2*Math.PI);
+       ctx.fillStyle='white';ctx.fill();ctx.strokeStyle=color;ctx.lineWidth=1.5;ctx.stroke();
+     }
+     ctx.restore();
+   }
    const events=[];
    for(let i=first;i<=last;i++){
      const note=DailySignals.at(s,i);
      if(note.mark)events.push({i,...note});
    }
-   const priority=e=>e.i===curr?3:e.name.startsWith('老鸭头')?2:e.state==='已确认'?1:0;
+   const priority=e=>e.i===curr?4:e.name.startsWith('老鸭头')||e.shape&&e.state!=='等信号'?3:e.shape?2:e.state==='已确认'?1:0;
    events.sort((a,b)=>priority(b)-priority(a)||b.i-a.i);
    for(const e of events){
      const cx=x(e.i),half=e.mark.length*5.5+4,mid=Math.max(half,Math.min(right-half,cx));
@@ -8689,11 +8877,19 @@ function signalDay(r,i){
  return i===r.from?'开局':i<r.from?'开局前 '+(r.from-i)+' 日':'第 '+(i-r.from)+' 日';
 }
 function signalSummary(r,i,detail=false){
- const n=DailySignals.at(r,i);
+ const n=DailySignals.at(r,i),plan=DailySignals.advice(r,i,n);
+ const action=plan.action;
+ const summary=plan.limit||(!plan.current?'仅供复盘':n.trigger?
+   (n.shape?.wick?'影线高点 ':n.shape?'颈线 ':'参考位 ')+n.trigger:plan.context);
+ const advice=detail?`<span class="tradePlan"><strong>模拟买卖建议</strong><small>${plan.context}</small>
+   ${plan.limit?'<span class="planLimit">'+plan.limit+'</span>':''}
+   <span class="${plan.current&&!plan.held?'relevant':''}"><b>未持仓</b>${plan.flat}</span>
+   <span class="${plan.held?'relevant':''}"><b>${r.cfg.short?'持空单':'已持仓'}</b>${plan.position}</span></span>`:
+   `<span class="quickPlan"><b>模拟建议 · ${action}</b><small>${summary}</small></span>`;
  const stateClass=n.state==='偏弱'?'weak':n.state==='已确认'?'strong':n.state==='等信号'?'watch':'quiet';
  return `<span class="noteHead"><b class="${stateClass}">${n.state}</b><strong>${n.name}</strong><small>${signalDay(r,i)}</small>
  ${detail?'':'<span class="noteLink">注解 '+icon('right')+'</span>'}</span>
- <span class="noteWhy">${n.why}</span>${detail?'<span class="noteWatch">'+n.watch+'</span>':''}`;
+ <span class="noteWhy">${n.why}</span>${detail?'<span class="noteWatch">'+n.watch+'</span>':''}${advice}`;
 }
 function signalInfo(i){
  const b=chartBars[i];
@@ -8710,9 +8906,18 @@ function signalInfo(i){
    <button data-do="signalInfo" data-v="${viewLast}">回到图末</button>
    <button data-do="signalInfo" data-v="${i+1}" ${i>=viewLast?'disabled':''}>后一日 ›</button></div>
    <h3>怎么看信号</h3>
-   <p>观望表示方向不明或趋势仍弱。等信号表示已有线索，还缺量价确认。已确认只表示当日满足规则，偏弱提示均线死叉或跌破 20 日线。</p>
+   <p>观望表示方向不明或趋势仍弱。等信号表示已有线索，还缺量价确认。已确认只表示当日满足规则，偏弱提示跌破颈线、均线死叉或跌破 20 日线。买卖建议仅用于模拟，不会自动下单。</p>
    <p>成交量达到此前 5 日均量的 ${DailySignals.volumeMultiple} 倍，且收盘超过前 20 日最高价，记为放量突破。金叉和死叉分别指 5 日线上穿和下穿 10 日线。</p>
+   <p>做多时，收盘高出突破位超过 ${Math.round(DailySignals.maxExtension*100)}% 则等回踩。确认后的 3 个交易日内首次收盘跌回最近突破位下方，会提示失守。练习阈值不代表收益保证。</p>
    <p>缩量回踩指收盘回落到上行的 20 日线上方 3% 以内，成交量不超过此前 5 日均量的 80%。</p>
+   <details class="duckGuide"><summary>双底、头肩底与对应的顶部形态</summary>
+   <p>每个高低点要等右侧两根日 K 走完才参与判断。图中圆点标出所选形态的高低点，虚线表示颈线。带问号的标记表示雏形。</p>
+   <p>双底要求先下跌，再出现两个相隔 7 至 40 个交易日、价差不超过 3% 的低点。中间至少反弹 4%，反弹高点为颈线。</p>
+   <p>头肩底的中间低点比两肩更低，两肩至少比头部高 3.5%，两肩价差不超过 5%。连接两次反弹的高点并延伸至所选日，得到当日颈线。</p>
+   <p>右侧低点后最多跟踪 12 个交易日。底部形态需收盘放量突破颈线，首次越线量能不足时，最多再等两个交易日确认。双顶、头肩顶按相反方向识别，收盘跌破颈线即提示偏弱，无需等放量。</p></details>
+   <details class="duckGuide"><summary>仙人指路如何确认？</summary>
+   <p>5 日线向上且高于 10 日线，收盘守住 5 日线。当天最高价超过此前 10 日高点，上影线至少为实体的两倍、占全天振幅的一半，且长达收盘价的 3% 以上。成交量为前 5 日均量的 0.8 至 2.5 倍，近 10 日涨幅不超过 15%。</p>
+   <p>圆点标出试探高点。随后 3 日内，首次收盘越过高点且放量才确认。收盘跌破试探当天的最低价，形态失效。</p></details>
    <details class="duckGuide"><summary>老鸭头怎么识别？</summary>
    <p>鸭颈形成时，5 日线和 10 日线先后站上 60 日线。鸭头顶至少高出 60 日线 8%。随后回调至少 3%，收盘守住 60 日线，回调均量比截至头顶的 5 日均量至少少 15%。</p>
    <p>5 日线先下穿、再上穿 10 日线，形成鸭嘴。金叉当天至其后 6 个交易日内，首次收盘超过鸭头顶且放量，才标记为老鸭头。</p></details>
