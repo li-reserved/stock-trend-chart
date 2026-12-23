@@ -339,7 +339,7 @@ footer a{color:var(--blue);text-decoration:none}
 .dailyNote{display:block;width:100%;text-align:left;white-space:normal;border-radius:11px;background:#f4f7fd;padding:10px 13px;color:#263953;font-size:13px;line-height:1.55;font-weight:400;margin:6px 0 2px}
 .noteHead{display:flex;align-items:center;gap:9px}
 .noteHead b{border-radius:6px;padding:2px 7px;font-size:12px;color:#52637e;background:#e4eaf4}
-.noteHead .watch{color:#254fc9;background:#e2ebff}
+.noteHead .watch{margin:0;overflow:visible;color:#254fc9;background:#e2ebff}
 .noteHead .strong{color:#bf2b41;background:#ffe4e9}
 .noteHead .weak{color:#007256;background:#d6f5ea}
 .noteHead strong{font-size:14px}
@@ -348,18 +348,18 @@ footer a{color:var(--blue);text-decoration:none}
 .noteLink svg{width:14px;height:14px}
 .noteWhy,.noteWatch{display:block;margin-top:4px;color:#485d79}
 .noteWatch{color:#254fc9}
-#dailyNote{flex:none;min-height:91px}
+#dailyNote{flex:none;min-height:115px}
 #sheet .dailyNote{margin-top:14px;padding:13px;line-height:1.7}
 .noteNav{display:flex;justify-content:space-between;gap:6px;margin-top:16px}
 .noteNav button{background:#eff3fb;color:#3053a3;border-radius:9px;min-height:34px;flex:1;font-size:13px}
 .duckGuide summary{cursor:pointer;font-size:13px;color:#264fc9}
 @media(max-width:759px){
- #dailyNote{min-height:0;height:86px;margin:3px 0 1px;padding:5px 8px;line-height:16px;font-size:12px}
+ #dailyNote{min-height:0;height:108px;margin:3px 0 1px;padding:5px 8px;line-height:16px;font-size:12px}
  #dailyNote .noteHead{gap:6px}
  #dailyNote .noteHead strong{font-size:13px}
  #dailyNote .noteHead small{font-size:11px}
- .market:has(#dailyNote:not([hidden])):not(.expanded) #chart{height:clamp(185px,calc(100dvh - 610px - env(safe-area-inset-top) - env(safe-area-inset-bottom)),450px)}
- .realtime .market:has(#dailyNote:not([hidden])):not(.expanded) #chart{height:clamp(162px,calc(100dvh - 650px - env(safe-area-inset-top) - env(safe-area-inset-bottom)),450px)}
+ .market:has(#dailyNote:not([hidden])):not(.expanded) #chart{height:clamp(185px,calc(100dvh - 632px - env(safe-area-inset-top) - env(safe-area-inset-bottom)),450px)}
+ .realtime .market:has(#dailyNote:not([hidden])):not(.expanded) #chart{height:clamp(162px,calc(100dvh - 672px - env(safe-area-inset-top) - env(safe-area-inset-bottom)),450px)}
 }
 @media(max-width:380px){.tools:has([data-do=signals]){font-size:11px}}
 .quickPlan{display:flex;align-items:center;gap:9px;margin-top:4px;white-space:nowrap}
@@ -373,8 +373,48 @@ footer a{color:var(--blue);text-decoration:none}
 .tradePlan .planLimit{color:#975109}
 .duckGuide{margin-top:10px}
 @media(max-width:370px){.quickPlan{gap:6px}.quickPlan small{font-size:11px}#dailyNote .noteHead{gap:4px}}
+.quickHistory{display:flex;gap:20px;align-items:center;border-top:1px solid #dfe6f4;padding-top:4px;margin-top:5px;font-size:12px;white-space:nowrap;color:#5b6d89}
+.quickHistory b{margin-left:3px}
+.quickHistory em{font-style:normal;margin-left:7px}
+.quickHistory b:not(.up,.down){color:#253955}
+.outcomes{font-size:13px;margin:14px 0 10px;line-height:1.5}
+.outcomes .split{gap:6px;margin-bottom:5px}
+.outcomes strong{font-size:14px}
+.outcomes small{font-size:12px}
+.outcomes table{font-size:13px;width:100%;border-spacing:0;text-align:right;font-variant-numeric:tabular-nums}
+.outcomes th,.outcomes td{padding:5px 3px;font-weight:400;border-bottom:1px solid #e6ecf5}
+.outcomes thead th{font-size:12px;color:#536783;background:#f4f7fd}
+.outcomes th:first-child{text-align:left;padding-left:6px}
+.outcomes tr>:last-child{padding-right:6px}
+.outcomes td{white-space:nowrap}
+.outcomes summary{cursor:pointer;color:#2954cb;font-weight:550;padding:5px 0}
+.outcomes details{display:inline-block;vertical-align:top;margin:3px 9px 0 0}
+.outcomes details[open]{display:block;margin-right:0}
+.outcomes details small{display:block;margin-bottom:6px}
+.outcomes tr small{font-size:11px;margin:0}
+.outcomes .selected{background:#ebf1ff}
+.outcomes .sampleWarning{display:block;color:#92600e;margin-top:5px}
+#reviewNote .outcomes{border-top:1px solid #dce4f4;padding-top:10px;margin:10px 0 0}
+@media(max-width:759px){
+ .quickHistory{justify-content:space-between;gap:3px;font-size:11px;line-height:15px;margin-top:3px;padding-top:3px}
+}
+@media(max-width:380px){
+ .quickHistory{font-size:10px}.quickHistory em{margin-left:4px}
+ .outcomes table,.outcomes strong{font-size:12px}
+ .outcomes small,.outcomes thead th{font-size:11px}
+ .outcomes td,.outcomes th{padding-inline:2px}
+ .outcomes .compareStats td span{display:block}
+}
+
+@media(max-width:339px){
+ .quickHistory{letter-spacing:-.25px;font-variant-numeric:proportional-nums}
+ .quickHistory b{margin-left:1px}.quickHistory em{margin-left:2px}
+}
+@media(min-width:760px) and (max-width:820px){
+ .quickHistory{font-size:11px;gap:8px;justify-content:space-between}
+}
 </style>
-<script type="text/plain" id="notices">逐日 3.14  ·  Data and third-party software notices
+<script type="text/plain" id="notices">逐日 3.15  ·  Data and third-party software notices
 
 A-share symbol directory, 2026-12-17. Code, name, search initials and coverage only.
 https://vip.stock.finance.sina.com.cn/mkt/#hs_a
@@ -662,7 +702,7 @@ SOFTWARE.</script></head>
 <section class="panel" id="trades"></section>
 </aside>
 </main>
-<footer><a href="../">返回市场工作台</a>　·　逐日 3.14　·　仅供模拟练习</footer>
+<footer><a href="../">返回市场工作台</a>　·　逐日 3.15　·　仅供模拟练习</footer>
 </div>
 <div id="overlay" hidden><section id="sheet" role="dialog" aria-modal="true"></section></div>
 <div id="toast" role="status" hidden></div>
@@ -6855,6 +6895,92 @@ const DailySignals=(()=>{
 })();
 </script>
 <script>'use strict';
+// Each row counts the first day of a run of identical displayed daily signals.
+// Use the signal's direction, independent of the trader's mode or inventory.
+const SignalHistory=(()=>{
+ const periods=[5,10];
+ const groups=[
+   [1,['双底','头肩底','仙人指路','老鸭头','放量突破','均线金叉','缩量回踩','多头排列']],
+   [-1,['双顶','头肩顶','突破失守','放量破位','跌破均线','均线死叉','空头排列']],
+   [1,['双底雏形','头肩底雏形','仙人指路雏形','老鸭头雏形','突破待确认']],
+   [-1,['双顶雏形','头肩顶雏形']],
+   [0,['方向未明']]
+ ];
+ const directions=new Map(groups.flatMap(([sign,names])=>names.map(name=>[name,sign])));
+ // Keep a per-symbol prefix index so going backwards never includes later outcomes.
+ // Only add a return when its full horizon has closed, including during replay.
+ const indices=new WeakMap();
+ function indexThrough(r,cutoff){
+   const stock=Sim.asset(r),bars=stock.bars;
+   let index=indices.get(stock);
+   if(!index||index.bars!==bars||index.events!==stock.events){
+     index={bars,events:stock.events,end:19,previous:null,starts:new Map(),series:new Map()};
+     indices.set(stock,index);
+   }
+   const history={stock:r.stock,from:0,day:cutoff};
+   for(let end=index.end+1;end<=cutoff;end++){
+     const name=DailySignals.at(history,end).name;
+     if(name!==index.previous&&directions.has(name))index.starts.set(end,name);
+     index.previous=name;
+     for(const days of periods){
+       const start=end-days,signal=index.starts.get(start);
+       if(!signal)continue;
+       // Match the chart's forward-adjusted, cent-rounded price at this exit.
+       const raw=bars[start][4];
+       if(!Number.isFinite(raw)||raw<=0)continue;
+       const entry=Math.max(1,Math.round(raw*Sim.scaleAt(stock,start,end)));
+       const exit=bars[end][4];
+       if(!Number.isFinite(entry)||!Number.isFinite(exit)||exit<=0)continue;
+       const change=(exit-entry)/entry;
+       const direction=directions.get(signal);
+       if(!index.series.has(signal))index.series.set(signal,{5:[],10:[]});
+       const series=index.series.get(signal)[days],prior=series.at(-1);
+       const wins=(prior?.wins||0)+Number((direction||1)*change>0);
+       series.push({end,change,wins,sum:(prior?.sum||0)+change});
+     }
+     index.starts.delete(end-10);
+     index.end=end;
+   }
+   return index.series;
+ }
+ function summary(rows,cutoff){
+   let lo=0,hi=rows?.length||0;
+   while(lo<hi){
+     const mid=(lo+hi)>>>1;
+     if(rows[mid].end<=cutoff)lo=mid+1;
+     else hi=mid;
+   }
+   if(!lo)return {count:0,wins:0,rate:null,mean:null};
+   const {wins,sum}=rows[lo-1];
+   return {count:lo,wins,rate:wins/lo,mean:sum/lo};
+ }
+ function asOf(round,i){
+   const cutoff=Math.min(i,round.from+round.day-(Sim.trading(round)?1:0));
+   const series=indexThrough(round,cutoff);
+   function row(name){
+     if(!directions.has(name))return null;
+     const data=series.get(name);
+     return {name,direction:directions.get(name),5:summary(data?.[5],cutoff),10:summary(data?.[10],cutoff)};
+   }
+   // Only expose the selected prefix, even if a different round has already
+   // populated a later part of this symbol's index.
+   function recent(name){
+     const data=series.get(name),stats=row(name);
+     if(!data||!stats)return [];
+     const recent=data[5].slice(Math.max(0,stats[5].count-10),stats[5].count).reverse();
+     return recent.map(sample=>{
+       const start=sample.end-5;
+       const pos=summary(data[10],Math.min(start+10,cutoff)).count;
+       const ten=pos&&data[10][pos-1].end===start+10?data[10][pos-1]:null;
+       return {start,5:sample.change,10:ten?.change??null};
+     });
+   }
+   return {cutoff,row,recent,all:()=>Array.from(directions.keys(),row)};
+ }
+ return {asOf,periods};
+})();
+</script>
+<script>'use strict';
 const maColors=['#d68a09','#3874f0','#9b5bdd'],periods=[5,10,20];
 const red='#e94254',green='#06a280',gray='#79879f',blue='#315ff5';
 const frames=['分时','五日','日K','周K','月K','5分'];
@@ -8876,16 +9002,69 @@ function signalDay(r,i){
  if(r.done||r.cfg.mode===9)return dateStr(Sim.asset(r).bars[i][0]);
  return i===r.from?'开局':i<r.from?'开局前 '+(r.from-i)+' 日':'第 '+(i-r.from)+' 日';
 }
+function rateLabel(v){
+ return v==null?'—':(100*v).toFixed(1).replace(/\.0$/,'')+'%';
+}
+function changeLabel(v){
+ return v==null?'—':Math.abs(v)<.00005?'0.00%':pct(v);
+}
+function quickOutcomes(row){
+ if(!row)return '<span class="quickHistory">暂无形态统计，点注解查看其他形态</span>';
+ if(!row[5].count)return '<span class="quickHistory">本标的暂无走满 5 日的同类样本</span>';
+ const move=row.direction?'胜率':'上涨率';
+ return `<span class="quickHistory">${SignalHistory.periods.map(d=>{
+   const v=row[d];
+   return `<span>${d}日${move}<b>${rateLabel(v.rate)}</b><em>均</em><b class="${tone(v.mean)}">${changeLabel(v.mean)}</b></span>`;
+ }).join('')}</span>`;
+}
+function outcomeDetails(r,i,name){
+ const history=SignalHistory.asOf(r,i),row=history.row(name);
+ const rule=row?.direction<0?'下跌为胜':row?.direction>0?'上涨为胜':'只看上涨率';
+ const cell=v=>v.count?`<b>${rateLabel(v.rate)}</b> <span class="${tone(v.mean)}">${changeLabel(v.mean)}</span><small>${v.wins} / ${v.count} 次</small>`:'—';
+ const compare=history.all().map(other=>`<tr class="${name===other.name?'selected':''}">
+   <th scope="row">${other.name}<small>${other.direction<0?'看跌':other.direction>0?'看涨':'中性'}</small></th>
+   <td>${cell(other[5])}</td><td>${cell(other[10])}</td></tr>`).join('');
+ const days=SignalHistory.periods;
+ const samples=history.recent(name);
+ const log=samples.length?`<details class="sampleLog"><summary>近期样本</summary>
+   <small>最近 ${samples.length} 次同名信号。尚未走满 10 日的样本只列 5 日涨跌幅。</small>
+   <table><thead><tr><th>信号日</th><th>后 5 日涨跌幅</th><th>后 10 日涨跌幅</th></tr></thead><tbody>
+   ${samples.map(v=>`<tr><th scope="row">${signalDay(r,v.start)}</th>${days.map(d=>`<td class="${tone(v[d])}">${changeLabel(v[d])}</td>`).join('')}</tr>`).join('')}
+   </tbody></table></details>`:'';
+ const current=row?`<table class="currentStats"><thead><tr><th>信号后</th><th>${row.direction?'胜次':'上涨'} / 样本</th><th>${row.direction?'胜率':'上涨率'}</th><th>平均涨跌幅</th></tr></thead>
+   <tbody>${days.map(d=>{
+     const v=row[d];
+     return `<tr><th scope="row">${d} 日</th><td>${v.count?v.wins+' / '+v.count:'0 例'}</td><td><b>${rateLabel(v.rate)}</b></td><td class="${tone(v.mean)}"><b>${changeLabel(v.mean)}</b></td></tr>`;
+   }).join('')}</tbody></table>`:'<small>暂无可统计的当日形态，可展开查看其他形态。</small>';
+ const warning=!row?'':!row[5].count?'暂时没有走满 5 个交易日的同类样本。':
+   row[10].count<10?'部分周期不足 10 例，胜率容易受个别样本影响。':'';
+ return `<section class="outcomes" aria-label="形态历史统计">
+   <div class="split"><strong>${row?name+' · ':''}历史表现</strong><small>本标的${row?' · '+rule:''}</small></div>
+   ${current}
+   ${warning?'<small class="sampleWarning">'+warning+'</small>':''}
+   <details class="compareStats"><summary>全部形态对比</summary>
+   <small>每格依次列出胜率、平均涨跌幅和胜次 / 样本。看涨以上涨为胜，看跌以下跌为胜，中性只列上涨率。</small>
+   <table><thead><tr><th>日 K 形态</th><th>后 5 日</th><th>后 10 日</th></tr></thead><tbody>${compare}</tbody></table></details>
+   ${log}
+   <details><summary>统计口径</summary>
+   <p>统计截至${signalDay(r,history.cutoff)}，只使用本标的已加载的完整日 K。每天按图上主信号归类，连续同名仅计首日，雏形与确认分开统计。</p>
+   <p>以信号日收盘价为基准，分别计算第 5、10 个交易日的收盘涨跌幅，按各自已走完的样本取算术平均。按已知除权息记录复权，平均值保留实际涨跌方向。</p>
+   <p>看涨形态以上涨为胜，看跌形态以下跌为胜。平盘计入样本，不计胜。中性状态显示上涨率。不同信号的观察期可能重叠。结果不计交易成本，不等于账户胜率，也不预测未来。</p></details>
+ </section>`;
+}
 function signalSummary(r,i,detail=false){
  const n=DailySignals.at(r,i),plan=DailySignals.advice(r,i,n);
+ const row=detail?null:SignalHistory.asOf(r,i).row(n.name);
  const action=plan.action;
+ const few=row&&!plan.limit&&row[5].count>0&&row[10].count<10;
+ const sampleHint=few?(row[5].count===row[10].count?' · 仅 '+row[5].count+' 例':' · 样本少'):'';
  const summary=plan.limit||(!plan.current?'仅供复盘':n.trigger?
    (n.shape?.wick?'影线高点 ':n.shape?'颈线 ':'参考位 ')+n.trigger:plan.context);
  const advice=detail?`<span class="tradePlan"><strong>模拟买卖建议</strong><small>${plan.context}</small>
    ${plan.limit?'<span class="planLimit">'+plan.limit+'</span>':''}
    <span class="${plan.current&&!plan.held?'relevant':''}"><b>未持仓</b>${plan.flat}</span>
    <span class="${plan.held?'relevant':''}"><b>${r.cfg.short?'持空单':'已持仓'}</b>${plan.position}</span></span>`:
-   `<span class="quickPlan"><b>模拟建议 · ${action}</b><small>${summary}</small></span>`;
+   `<span class="quickPlan"><b>模拟建议 · ${action}</b><small>${summary}${sampleHint}</small></span>${quickOutcomes(row)}`;
  const stateClass=n.state==='偏弱'?'weak':n.state==='已确认'?'strong':n.state==='等信号'?'watch':'quiet';
  return `<span class="noteHead"><b class="${stateClass}">${n.state}</b><strong>${n.name}</strong><small>${signalDay(r,i)}</small>
  ${detail?'':'<span class="noteLink">注解 '+icon('right')+'</span>'}</span>
@@ -8899,6 +9078,7 @@ function signalInfo(i){
  const avg=n=>i+1<n?'—':money(average(chartBars,i,n));
  modal('日 K 信号注解',`
    <div class="dailyNote">${signalSummary(s,i,true)}</div>
+   ${outcomeDetails(s,i,DailySignals.at(s,i).name)}
    <div class="kpis">${[5,10,20].map(n=>metric(n+' 日线',avg(n))).join('')}</div>
    <div class="kpis">${metric('60 日线',avg(60))}${metric(partial?'现价':'收盘价',money(b[4]))}${metric('前 20 日高点',i<20?'—':money(Math.max(...chartBars.slice(i-20,i).map(d=>d[2]))))}</div>
    <div class="kpis">${metric(partial?'累计成交量':'成交量',volume(b[5]))}${metric('此前 5 日均量',base?volume(Math.round(base)):'—')}${metric('放量门槛',base?volume(Math.ceil(base*DailySignals.volumeMultiple)):'—')}</div>
@@ -9054,7 +9234,7 @@ function review(r,archived=false){
     ${days.length?`<select id="replayDay" aria-label="选择复盘交易日"><option value="-1">全部日 K</option>${days.map(j=>`<option value="${j}">${dateStr(stock.bars[r.from+j][0])} · 分时 · ${r.trades.filter(t=>t.day===j).length} 笔</option>`).join('')}</select>`:''}
     <small id="reviewState" role="status"></small><div id="reviewPlot"><canvas id="replay"></canvas></div>
     <div class="dailyNote" id="reviewNote" hidden></div>
-    <p>B 为买入，S 为卖出。日 K 按天合并，分时按成交时刻标记。胜率按盈利平仓笔数计算。</p>
+    <p>B 为买入，S 为卖出。日 K 按天合并，分时按成交时刻标记。账户平仓胜率按盈利平仓笔数计算。</p>
     <h3>交易记录 · ${r.trades.length}</h3>${tradeList(r)}
     ${archived?'':'<button class="primary" data-do="new">再来一局</button>'}`,archived);
   if($('replayDay'))$('replayDay').onchange=selectReviewDay;
@@ -9087,12 +9267,15 @@ function plotReview(){
  if(j<0){
    let locateDay=draw(canvas,r,r.day+16,null,true);
    const last=r.from+r.day-(Sim.pending(r)?1:0);
-   box.innerHTML=signalSummary(r,last,true);
+   const showDay=i=>{
+     box.innerHTML=signalSummary(r,i,true)+outcomeDetails(r,i,DailySignals.at(r,i).name);
+   };
+   showDay(last);
    const inspectDay=e=>{
      const rect=canvas.getBoundingClientRect(),x=e.clientX-rect.left;
      const i=locateDay.tag(x,e.clientY-rect.top)??locateDay(x);
      locateDay=draw(canvas,r,r.day+16,i,true);
-     box.innerHTML=signalSummary(r,i,true);
+     showDay(i);
    };
    canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);inspectDay(e)};
    canvas.onpointermove=e=>{if(canvas.hasPointerCapture(e.pointerId))inspectDay(e)};
